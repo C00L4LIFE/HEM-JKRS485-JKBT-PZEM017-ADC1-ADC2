@@ -32,9 +32,13 @@ actions:
                 entity_id: 9a4b873ce17dadb3d65814e24778a4e4
                 domain: switch
               - alias: Jamais couper quand le generateur tourne
-                condition: state
-                entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
-                state: 'off'
+                # "not on" plutot que "off" : un capteur indisponible
+                # (ESP non reflashe, reboot) ne doit pas bloquer la coupure.
+                condition: not
+                conditions:
+                  - condition: state
+                    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+                    state: 'on'
               - condition: or
                 conditions:
                   - alias: Coupe Si apres 17:30 et Cap<100, Pw <-125
