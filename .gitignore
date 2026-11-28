@@ -7,3 +7,6 @@ __pycache__/
 
 # Tableaux de bord Home Assistant (copies locales, non publiées)
 HA_UI/
+
+# Build PlatformIO (bancs de test)
+.pio/
