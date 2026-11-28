@@ -47,6 +47,22 @@ number:
     entity_category: config
     mode: box
     icon: "mdi:battery-lock"
+  # Marge retranchée du temps de décharge estimé JK (min) : compense la fin
+  # de décharge réelle plus précoce que le calcul (coupure onduleur, chute
+  # de tension en fin de décharge). 0 = calcul brut.
+  - platform: template
+    name: "JK Marge temps restant"
+    id: jk_time_margin_min
+    unit_of_measurement: min
+    min_value: 0
+    max_value: 120
+    step: 1
+    initial_value: 10
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+    icon: "mdi:timer-minus-outline"
   - platform: template
     name: "JBD Réserve décharge"
     id: jbd_reserve_pct
@@ -281,6 +297,9 @@ sensor:
 
   # Temps restant estimé (min) : > 0 = décharge (jusqu'à la réserve),
   # < 0 = temps de charge restant, 0 = ni charge ni décharge.
+  # Calcul en Wh (énergie restante / nominale) / puissance lissée.
+  # Zone morte ±25 W : évite les pics énormes quand la puissance passe par
+  # zéro. Plafonné à 7 jours. En décharge, la marge réglable est retranchée.
   - platform: template
     name: "JK Temps restant estimé"
     id: battery_time_remaining
@@ -293,16 +312,23 @@ sensor:
       float nom_wh = id(battery_nominal_energy_wh).state;
       float p = id(battery_power_avg).state;      // + = charge
       if (isnan(rem_wh) || isnan(nom_wh) || isnan(p)) return {};
-      if (p < -1.0f) {
+      const float DEADBAND_W = 25.0f;
+      const float MAX_MIN = 7 * 24 * 60;
+      if (p < -DEADBAND_W) {
         float reserve = id(jk_reserve_pct).state;
         if (isnan(reserve)) reserve = 20;
         float usable = rem_wh - nom_wh * reserve / 100.0f;
         if (usable <= 0) return 0.0f;             // déjà dans la réserve
-        return usable / (-p) * 60.0f;
-      } else if (p > 1.0f) {
+        float m = usable / (-p) * 60.0f;
+        float margin = id(jk_time_margin_min).state;
+        if (!isnan(margin)) m -= margin;
+        if (m < 0) m = 0;
+        return m > MAX_MIN ? MAX_MIN : m;
+      } else if (p > DEADBAND_W) {
         float missing = nom_wh - rem_wh;
         if (missing <= 0) return 0.0f;
-        return -(missing / p * 60.0f);
+        float m = missing / p * 60.0f;
+        return -(m > MAX_MIN ? MAX_MIN : m);
       }
       return 0.0f;
 
