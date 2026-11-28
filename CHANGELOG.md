@@ -19,6 +19,22 @@ taguée `vX.Y.Z` dans git.
   au générateur.
 - `Automation/Auto-Frigo.yml` : frigo allumé dès que le générateur tourne
   (à toute heure, après 15 min d'arrêt) et jamais coupé pendant qu'il tourne.
+- `jk-cyd.yaml` : firmware d'écran tactile ESP32-2432S024R (CYD 2,4") pour
+  visualiser et piloter le JK BMS en Bluetooth (LVGL, 4 onglets : batterie,
+  cellules, contrôle MOS/équilibreur/BT, infos, appairage BT). Version
+  indépendante du HEM (`project_version` 1.0.0 dans le fichier).
+  Bouton BOOT : navigation, assistant de calibration tactile (triple clic),
+  recherche/appairage Bluetooth (appui long) ; calibration et MAC du JK
+  mémorisées en flash.
+- `jk-cyd.yaml` : interface web (`web_server` v3, page embarquée) avec
+  groupes Batterie, Cellules, Contrôle, Écran, Système : mesures du JK en
+  direct, MOS charge/décharge, équilibreur, liaison BT, « JK écran toujours
+  allumé », « Écran toujours allumé », luminosité, « Rechercher JK »,
+  redémarrage. Entités nommées en français, aussi visibles dans Home
+  Assistant (appareil « JK Écran »).
+- `jk-cyd.yaml` : le WiFi choisi au portail captif (désormais
+  http://192.168.4.1/wifi, `/` étant l'interface web) est mémorisé et
+  survit aux modifications du YAML.
 
 ### Modifié
 - « Maison AC Puissance » garde sa dernière valeur valide quand le

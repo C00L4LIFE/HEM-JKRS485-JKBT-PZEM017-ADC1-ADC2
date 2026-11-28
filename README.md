@@ -132,6 +132,78 @@ Sous Windows, compiler depuis PowerShell/cmd (pas Git Bash : ESP-IDF refuse MSys
 `local-test.yaml` duplique les substitutions : répercuter tout changement de pins
 dans les deux fichiers.
 
+## Écran tactile JK BMS (CYD) — `jk-cyd.yaml`
+
+Firmware séparé pour un module ESP32-2432S024R (2,4" 240x320, tactile résistif,
+« Cheap Yellow Display ») qui affiche et pilote le JK BMS **par Bluetooth**,
+indépendamment du HEM. Interface LVGL en 4 onglets :
+
+| Onglet   | Contenu |
+|----------|---------|
+| Batterie | SoC (arc coloré), tension, courant, puissance, capacité, cellule min/max/delta, températures, état BT / charge / décharge / équilibrage |
+| Cellules | tension des 16 cellules (max en rouge, min en bleu), moyenne, courant d'équilibrage |
+| Contrôle | liaison Bluetooth, MOS charge, MOS décharge, équilibreur, luminosité |
+| Infos    | SoH, cycles, erreurs, versions JK, IP / RSSI, heure |
+| BT       | appairage : recherche des appareils Bluetooth, choix du JK, MAC mémorisée en flash |
+
+```
+python -m esphome run jk-cyd.yaml --device COM7
+```
+
+Bouton **BOOT** (seul bouton utilisable, RST = redémarrage) :
+
+| BOOT | Action |
+|------|--------|
+| clic | onglet suivant (et réveil de l'écran) |
+| triple clic | assistant de calibration du tactile (4 cibles aux coins, enregistré en flash) |
+| appui long (≥ 1,2 s) | onglet BT + recherche Bluetooth (20 s, LED bleue) |
+
+Ne pas maintenir BOOT pendant un reset (GPIO0 bas = mode téléchargement).
+
+- **Appairage** : la liste montre tous les appareils BT nommés (noms contenant
+  « JK » en tête, puis par signal). Un JK peut porter un autre nom : le JK-PB
+  de l'installation s'annonce sous son numéro de série (`601232R49900648-15`).
+  Un JK déjà connecté (app, HEM) ne s'annonce pas.
+- La MAC associée à l'écran remplace celle de `secrets.yaml`.
+- Tactile : ESP32-2432S024R = XPT2046 sur le bus SPI de l'écran (CS 33), sans
+  échange X/Y, deux axes inversés (valeurs par défaut mesurées sur le module).
+- Secrets utilisés : `wifi_ssid`, `wifi_password`, `ota_password`,
+  `jk_bms_mac_address` (MAC par défaut avant appairage) et
+  `jk_cyd_api_encryption_key` (clé propre à l'écran).
+- Le JK n'accepte qu'**une** connexion Bluetooth : tant que l'écran est
+  connecté, l'app JK et le paramétrage BT du HEM sont bloqués. Couper
+  « Bluetooth JK » dans l'onglet Contrôle pour libérer le BMS.
+- L'écran se met en veille (luminosité réduite) après 2 min sans toucher ;
+  un appui le réveille.
+- Le WiFi est facultatif (OTA, logs, API HA, interface web) : l'affichage
+  fonctionne sans.
+
+### Interface web
+
+`http://<ip de l'écran>` (ou `http://192.168.4.1` via l'AP de secours
+`jk-cyd`) : page ESPHome v3 embarquée (aucun accès Internet nécessaire),
+mise à jour en direct. Les mêmes entités apparaissent dans Home Assistant
+sous l'appareil **JK Écran** (`sensor.jk_ecran_*`), distinct du HEM.
+
+| Groupe   | Entités |
+|----------|---------|
+| Batterie | liaison BT, charge, décharge, équilibrage, erreurs, tension, courant, puissance, SoC, SoH, capacité restante/totale, cycles, températures T1/T2/MOS, courant d'équilibrage |
+| Cellules | cellule min/max (et leur n°), écart, moyenne, tensions des 16 cellules |
+| Contrôle | Bluetooth JK, MOS charge, MOS décharge, équilibreur, JK écran toujours allumé, « Rechercher JK » (recherche 20 s, le choix se fait à l'écran) |
+| Écran    | écran toujours allumé, luminosité (mémorisée comme le curseur de l'onglet Ctrl) |
+| Système  | mémoire libre / plus grand bloc, signal WiFi, IP, versions JK, redémarrer |
+
+Les contrôles du JK n'agissent que si la liaison Bluetooth est établie. La
+page `/update` permet aussi l'OTA par navigateur.
+
+**Choisir le WiFi** : sans réseau pendant 30 s, l'écran ouvre l'AP `jk-cyd`
+(mot de passe `ap_password`). S'y connecter puis ouvrir
+**http://192.168.4.1/wifi** : `/` affiche l'interface web, le formulaire du
+portail captif répond à toute autre adresse. Le réseau choisi est mémorisé
+(globals `wifi_saved_ssid` / `wifi_saved_pass`) et réutilisé à chaque
+démarrage à la place de celui de `secrets.yaml`, même après une modification
+du YAML (ESPHome, lui, l'oublie à chaque changement de configuration).
+
 ## Gestion de version
 
 SemVer. Pour publier une version :
