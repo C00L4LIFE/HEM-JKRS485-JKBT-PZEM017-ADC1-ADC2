@@ -1,0 +1,55 @@
+id: batterie_estimation_ajust_horaire
+alias: Batterie estimation - ajustement horaire PV
+description: >-
+  Chaque fin d'heure. Tant que la production PV du jour (PV1 + PV2) reste sous la
+  prévision du jour (sensor.pv_estimation_helios) : on retire de l'estimation minuit
+  le manque de l'heure par rapport à la prévision Helios (comportement d'origine).
+  Dès que la production du jour dépasse la prévision, et à chaque heure ensuite :
+  l'estimation est recalée sur l'état réel = énergie restante JK + prévision PV
+  restante aujourd'hui - conso moyenne maison au prorata des heures restantes.
+triggers:
+  - trigger: time_pattern
+    minutes: "59"
+    seconds: "50"
+conditions: []
+actions:
+  - variables:
+      prod_jour: >-
+        {{ states('sensor.energy_hem_jk_pv1_energie_jour') | float(0)
+           + states('sensor.energy_hem_jk_pv2_energie_jour') | float(0) }}
+      prev_jour: "{{ states('sensor.pv_estimation_helios') | float(0) * 1000 }}"
+  - choose:
+      # Production du jour > prévision : recalage horaire sur l'état réel.
+      - conditions:
+          - condition: template
+            value_template: "{{ prev_jour | float(0) > 0 and prod_jour | float(0) > prev_jour | float(0) }}"
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.batterie_estimation_minuit
+            data:
+              value: >-
+                {% set rest = states('sensor.energy_hem_jk_jk_energie_restante') | float(0) %}
+                {% set nom = states('sensor.energy_hem_jk_jk_energie_nominale') | float(14336) %}
+                {% set pv_rest = (states('sensor.energy_helios_forecast_pv1_energy_today_remaining') | float(0)
+                                + states('sensor.energy_helios_forecast_pv2_energy_today_remaining') | float(0)) * 1000 %}
+                {% set h_rest = 24 - (now().hour + 1) %}
+                {% set conso_rest = states('input_number.conso_moyenne_maison') | float(6835) * h_rest / 24 %}
+                {{ [0, [rest + pv_rest - conso_rest, nom] | min] | max | round(0) }}
+    # Sinon : on retire uniquement le manque de l'heure (logique d'origine).
+    default:
+      - variables:
+          manque: >-
+            {% set m1 = [0, states('sensor.helios_forecast_pv1_energy_this_hour') | float(0) * 1000
+                            - states('sensor.energy_hem_jk_pv1_energie_heure') | float(0)] | max %}
+            {% set m2 = [0, states('sensor.helios_forecast_pv2_energy_this_hour') | float(0) * 1000
+                            - states('sensor.energy_hem_jk_pv2_energie_heure') | float(0)] | max %}
+            {{ (m1 + m2) | round(0) }}
+      - condition: template
+        value_template: "{{ manque | float(0) > 0 }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.batterie_estimation_minuit
+        data:
+          value: "{{ [0, states('input_number.batterie_estimation_minuit') | float(0) - manque | float(0)] | max | round(0) }}"
+mode: single

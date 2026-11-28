@@ -1,0 +1,84 @@
+alias: Lumiere Terasse
+description: ''
+triggers:
+  - trigger: time
+    at: '06:00:00'
+  - trigger: time
+    at: '19:45:00'
+  - trigger: sun.sunrise
+    options: {}
+  - trigger: sun.sunset
+    options: {}
+  - trigger: numeric_state
+    entity_id:
+      - sensor.energy_hem_jk_pv_tension
+    for:
+      hours: 0
+      minutes: 5
+      seconds: 0
+    below: 30
+  - trigger: numeric_state
+    entity_id:
+      - sensor.energy_hem_jk_pv_tension
+    for:
+      hours: 0
+      minutes: 1
+      seconds: 0
+    above: 30
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: and
+            conditions:
+              - condition: device
+                type: is_off
+                device_id: 211bc3266774895496632a9c92fd8f10
+                entity_id: b77435a02d97d5c52ebd14d230f421bb
+                domain: switch
+                for:
+                  hours: 0
+                  minutes: 10
+                  seconds: 0
+              - condition: numeric_state
+                entity_id: sensor.energy_hem_jk_pv_tension
+                below: 40
+              - condition: numeric_state
+                entity_id: sensor.energy_hem_jk_pv_courant
+                below: 1
+              - condition: time
+                after: '00:05:00'
+        sequence:
+          - action: switch.turn_on
+            metadata: {}
+            target:
+              entity_id:
+                - switch.4ch_relay_s2_relay_3
+                - switch.4ch_relay_s2_relay_4
+            data: {}
+        alias: Open Ligth
+      - conditions:
+          - condition: and
+            conditions:
+              - condition: device
+                type: is_on
+                device_id: 211bc3266774895496632a9c92fd8f10
+                entity_id: b77435a02d97d5c52ebd14d230f421bb
+                domain: switch
+                for:
+                  hours: 0
+                  minutes: 10
+                  seconds: 0
+              - condition: numeric_state
+                entity_id: sensor.energy_hem_jk_pv_tension
+                above: 30
+        sequence:
+          - action: switch.turn_off
+            metadata: {}
+            target:
+              entity_id:
+                - switch.4ch_relay_s2_relay_3
+                - switch.4ch_relay_s2_relay_4
+            data: {}
+        alias: Off Ligth
+mode: single
