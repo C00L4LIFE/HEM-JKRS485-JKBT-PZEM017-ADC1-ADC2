@@ -1,0 +1,193 @@
+alias: Auto-Frigo
+description: ''
+triggers:
+  - trigger: time_pattern
+    seconds: '30'
+  - type: changed_states
+    device_id: 54c85bbc5d8b2c3b2ad6aab0f35dc59e
+    entity_id: 9a4b873ce17dadb3d65814e24778a4e4
+    domain: switch
+    trigger: device
+  - type: changed_states
+    device_id: f3c965c94f5ae6a2d77300fe9348cdb5
+    entity_id: 85fc01e203da45bb70dd629bcae54329
+    domain: switch
+    trigger: device
+  - trigger: state
+    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+    to:
+      - 'on'
+      - 'off'
+    id: generateur
+conditions: []
+actions:
+  - alias: CONTROL RULLE
+    choose:
+      - conditions:
+          - condition: and
+            conditions:
+              - condition: device
+                type: is_on
+                device_id: 54c85bbc5d8b2c3b2ad6aab0f35dc59e
+                entity_id: 9a4b873ce17dadb3d65814e24778a4e4
+                domain: switch
+              - alias: Jamais couper quand le generateur tourne
+                condition: state
+                entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+                state: 'off'
+              - condition: or
+                conditions:
+                  - alias: Coupe Si apres 17:30 et Cap<100, Pw <-125
+                    condition: and
+                    conditions:
+                      - condition: time
+                        after: '17:30:00'
+                        before: '09:00:00'
+                      - alias: Si au moin l'une des batterie se decharge trop<125
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                            below: 125
+                        enabled: true
+                      - alias: CAP<100
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_soc
+                            below: 100
+                        enabled: true
+                  - alias: Coupe Si apres 16:00 et Cap<98, Pw <-150
+                    condition: and
+                    conditions:
+                      - condition: time
+                        after: '16:00:00'
+                        before: '09:00:00'
+                      - alias: Si au moin l'une des batterie se decharge trop<150
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                            below: 150
+                        enabled: true
+                      - alias: CAP<98
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_soc
+                            below: 98
+                        enabled: true
+                  - alias: Coupe Si apres 11:00 et Cap<75, Pw <-300
+                    condition: and
+                    conditions:
+                      - condition: time
+                        after: '11:00:00'
+                        before: '09:00:00'
+                      - alias: Si au moin l'une des batterie se decharge trop<150
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                            below: 150
+                        enabled: true
+                      - alias: CAP<75
+                        condition: or
+                        conditions:
+                          - condition: numeric_state
+                            entity_id: sensor.energy_hem_jk_jk_soc
+                            below: 75
+                        enabled: true
+                enabled: true
+        sequence:
+          - action: switch.turn_off
+            metadata: {}
+            data: {}
+            target:
+              device_id: 54c85bbc5d8b2c3b2ad6aab0f35dc59e
+        alias: TURN OFF RULLE
+      - conditions:
+          - condition: and
+            conditions:
+              - condition: device
+                type: is_off
+                device_id: 54c85bbc5d8b2c3b2ad6aab0f35dc59e
+                entity_id: 9a4b873ce17dadb3d65814e24778a4e4
+                domain: switch
+                for:
+                  hours: 0
+                  minutes: 15
+                  seconds: 0
+              - condition: or
+                conditions:
+                  - alias: Generateur en marche (a toute heure)
+                    condition: state
+                    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+                    state: 'on'
+                  - alias: Solaire 09:00-16:00 selon batterie
+                    condition: and
+                    conditions:
+                      - condition: time
+                        after: '09:00:00'
+                        before: '16:00:00'
+                      - condition: or
+                        conditions:
+                          - alias: Bat Level > 80 & bat pw >200
+                            condition: and
+                            conditions:
+                              - alias: Bat Charge >200w
+                                condition: or
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                                    above: 200
+                                enabled: true
+                              - alias: Bat Cap > 80%
+                                condition: and
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_soc
+                                    above: 80
+                                enabled: true
+                          - alias: Bat Level > 70 & bat pw >300
+                            condition: and
+                            conditions:
+                              - alias: Bat Charge >300w
+                                condition: or
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                                    above: 300
+                                enabled: true
+                              - alias: Bat Cap > 70%
+                                condition: and
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_soc
+                                    above: 70
+                                enabled: true
+                          - alias: Bat Level > 60 & bat pw >400
+                            condition: and
+                            conditions:
+                              - alias: Bat Charge >400w
+                                condition: or
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_puissance_moyenne
+                                    above: 400
+                                enabled: true
+                              - alias: Bat Cap > 60%
+                                condition: and
+                                conditions:
+                                  - condition: numeric_state
+                                    entity_id: sensor.energy_hem_jk_jk_soc
+                                    above: 60
+                                enabled: true
+                        enabled: true
+        sequence:
+          - action: switch.turn_on
+            metadata: {}
+            data: {}
+            target:
+              device_id: 54c85bbc5d8b2c3b2ad6aab0f35dc59e
+        alias: TURN ON RULLE
+mode: single

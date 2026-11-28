@@ -81,6 +81,37 @@ l'énergie PV repose uniquement sur la NVS locale.
 Tableau de bord Énergie : production solaire = **« PV Énergie totale »** ;
 batterie = **« JK Énergie chargée » / « JK Énergie déchargée »**.
 
+### Générateur (détection indirecte, sans capteur)
+
+Le générateur alimente l'entrée AC de l'onduleur, qui bascule la maison
+dessus et charge la batterie avec le reste. **« Générateur En marche »**
+passe à ON quand, pendant 30 s :
+
+- « Onduleur Puissance injectée » > « PV Puissance » + **« Générateur Seuil
+  détection »** (défaut 150 W) — le MPPT seul ne peut pas injecter plus que
+  PV1 ;
+- et « JK Puissance » > 0 (la batterie charge).
+
+Il repasse à OFF quand l'excédent tombe sous la moitié du seuil pendant
+60 s. Pendant qu'il tourne :
+
+- **« Générateur Puissance charge » / « Énergie charge »** = injection − PV1 ×
+  rendement (part DC fournie par le générateur, hors consommation AC de la
+  maison qu'il alimente directement) ;
+- « Maison AC Puissance » garde sa dernière valeur valide (la sortie AC
+  n'est plus calculable) ;
+- « JK Temps restant estimé » donne le temps de charge et « JK Heure fin
+  estimée » ajoute « (générateur) ».
+
+Remarque : le PZEM surestime PV1 (≈ +35 % suspecté), la détection est donc
+plutôt conservatrice en journée ; baisser le seuil si un générateur faible
+n'est pas vu.
+
+Automation [`Automation/Auto-Frigo.yml`](Automation/Auto-Frigo.yml) : le
+frigo est allumé dès que le générateur tourne, à toute heure (après 15 min
+d'arrêt, protection du compresseur), et n'est jamais coupé tant qu'il tourne.
+Elle utilise `binary_sensor.energy_hem_jk_generateur_en_marche`.
+
 ## Installation
 
 ### Dans l'add-on ESPHome de Home Assistant

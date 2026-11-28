@@ -9,6 +9,22 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+### Ajouté
+- Générateur détecté indirectement (pas de capteur) : **« Générateur En
+  marche »** = injection onduleur > PV1 + « Générateur Seuil détection »
+  (150 W) et JK en charge, confirmé 30 s, arrêt après 60 s sous seuil / 2.
+- « Générateur Puissance charge / Énergie charge » (injection − PV1 ×
+  rendement).
+- « JK Heure fin estimée » : suffixe « (générateur) » pendant une charge
+  au générateur.
+- `Automation/Auto-Frigo.yml` : frigo allumé dès que le générateur tourne
+  (à toute heure, après 15 min d'arrêt) et jamais coupé pendant qu'il tourne.
+
+### Modifié
+- « Maison AC Puissance » garde sa dernière valeur valide quand le
+  générateur tourne ou que l'injection dépasse PV1 (la sortie AC n'est
+  plus calculable ; elle tombait à 0).
+
 ## [1.5.1] - 2026-09-30
 
 ### Corrigé

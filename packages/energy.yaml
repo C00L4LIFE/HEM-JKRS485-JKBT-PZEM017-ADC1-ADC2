@@ -11,6 +11,12 @@
 #     -> 360 min ; à 06:39 -> "Déchargée vers 12:39". En CHARGE aucune
 #     compensation : (nominale - restante) / puissance de charge.
 #   - énergies JBD chargée/déchargée (inchangées, le JBD reste en BLE)
+#   - générateur (sans capteur) détecté indirectement : il alimente l'entrée
+#     AC de l'onduleur, qui charge la batterie. Il tourne quand l'onduleur
+#     injecte dans le bus DC PLUS que ce que PV1 produit (impossible avec le
+#     seul MPPT) et que le JK charge. Pendant ce temps la sortie AC n'est
+#     plus calculable (le générateur alimente la maison directement) :
+#     "Maison AC" garde sa dernière valeur valide.
 #
 # Aucune autre mesure de tension batterie n'est utilisée que jk_voltage.
 # =============================================================================
@@ -31,6 +37,11 @@ globals:
   - id: jbd_pw_ema
     type: float
     initial_value: 'NAN'
+  # Dernière sortie AC calculable (avant le générateur), maintenue pendant
+  # qu'il tourne
+  - id: house_ac_last_valid
+    type: float
+    initial_value: '0'
 
 number:
   # Réserve non utilisée en décharge (% de la capacité nominale)
@@ -63,6 +74,21 @@ number:
     entity_category: config
     mode: box
     icon: "mdi:timer-minus-outline"
+  # Générateur : excédent minimal "injection onduleur - PV1" (W) pour le
+  # considérer en marche. Absorbe le bruit d'ADC2 et l'écart du PZEM.
+  - platform: template
+    name: "Générateur Seuil détection"
+    id: gen_detect_threshold
+    unit_of_measurement: W
+    min_value: 20
+    max_value: 2000
+    step: 10
+    initial_value: 150
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+    icon: "mdi:engine-outline"
   - platform: template
     name: "JBD Réserve décharge"
     id: jbd_reserve_pct
@@ -187,7 +213,13 @@ sensor:
       float eff = id(inv_efficiency).state;
       if (isnan(eff)) eff = 90;
       float p = (pv + inv) * eff / 100.0f;
-      return p < 0 ? 0 : p;
+      // Générateur en marche, ou injection > PV1 (seul un apport AC le
+      // permet, avant même la confirmation du détecteur) : la sortie AC
+      // n'est plus mesurable, on garde la dernière valeur valide.
+      if (id(generator_running).state || p < 0)
+        return id(house_ac_last_valid);
+      id(house_ac_last_valid) = p;
+      return p;
     filters:
       - sliding_window_moving_average:
           window_size: 12
@@ -207,6 +239,43 @@ sensor:
       float dc = id(dc_load_power).state;
       if (isnan(ac) && isnan(dc)) return {};
       return (isnan(ac) ? 0 : ac) + (isnan(dc) ? 0 : dc);
+
+  # Puissance DC fournie par le générateur via le chargeur de l'onduleur
+  # (part de l'injection qui ne vient pas de PV1). Ne compte PAS la
+  # consommation AC de la maison qu'il alimente directement.
+  - platform: template
+    name: "Générateur Puissance charge"
+    id: generator_charge_power
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 5s
+    icon: "mdi:engine"
+    lambda: |-
+      if (!id(generator_running).state) return 0.0f;
+      float inj = id(inv_power_in).state;
+      if (isnan(inj)) return {};
+      float pv = id(pv_power).state;
+      if (isnan(pv)) pv = 0;
+      float eff = id(inv_efficiency).state;
+      if (isnan(eff)) eff = 90;
+      float p = inj - pv * eff / 100.0f;
+      return p < 0 ? 0 : p;
+    filters:
+      - sliding_window_moving_average:
+          window_size: 12
+          send_every: 1
+  - platform: integration
+    name: "Générateur Énergie charge"
+    id: generator_charge_energy
+    sensor: generator_charge_power
+    time_unit: h
+    restore: true
+    device_class: energy
+    state_class: total_increasing
+    unit_of_measurement: Wh
+    accuracy_decimals: 0
 
   - platform: integration
     name: "Maison AC Énergie"
@@ -300,6 +369,10 @@ sensor:
   # Calcul en Wh (énergie restante / nominale) / puissance lissée.
   # Zone morte ±25 W : évite les pics énormes quand la puissance passe par
   # zéro. Plafonné à 7 jours. En décharge, la marge réglable est retranchée.
+  # Générateur en marche : la batterie se charge, le calcul de charge
+  # s'applique (puissance lissée) ; s'il ne suffit pas à couvrir la maison
+  # (JK négatif), la batterie se décharge et le calcul de décharge reste
+  # valable.
   - platform: template
     name: "JK Temps restant estimé"
     id: battery_time_remaining
@@ -404,7 +477,9 @@ text_sensor:
       auto t = ESPTime::from_epoch_local(now.timestamp + (time_t) (fabsf(m) * 60.0f));
       char hm[16];
       t.strftime(hm, sizeof(hm), t.day_of_year == now.day_of_year ? "%H:%M" : "%d/%m %H:%M");
-      return {std::string(m > 0 ? "Déchargée vers " : "Chargée vers ") + hm};
+      std::string s = std::string(m > 0 ? "Déchargée vers " : "Chargée vers ") + hm;
+      if (id(generator_running).state) s += " (générateur)";
+      return {s};
   - platform: template
     name: "Batterie Heure fin estimée"
     id: jbd_finish_time
@@ -419,3 +494,32 @@ text_sensor:
       char hm[16];
       t.strftime(hm, sizeof(hm), t.day_of_year == now.day_of_year ? "%H:%M" : "%d/%m %H:%M");
       return {std::string(m > 0 ? "Déchargée vers " : "Chargée vers ") + hm};
+
+binary_sensor:
+  # Générateur en marche (détection indirecte, pas de capteur) :
+  #   - "Onduleur Puissance injectée" > "PV Puissance" + seuil : l'onduleur
+  #     injecte plus que son MPPT ne peut fournir, le reste vient de l'AC ;
+  #   - "JK Puissance" > 0 : la batterie charge (l'onduleur bascule la
+  #     maison sur le générateur et charge avec le reste).
+  # Arrêt (hystérésis) : excédent < seuil / 2. Confirmations 30 s / 60 s
+  # (ADC2 bruité, mesures non synchrones).
+  - platform: template
+    name: "Générateur En marche"
+    id: generator_running
+    device_class: running
+    icon: "mdi:engine"
+    lambda: |-
+      float inj = id(inv_power_in).state;
+      float bat = id(jk_power).state;
+      if (isnan(inj) || isnan(bat)) return false;
+      float pv = id(pv_power).state;
+      if (isnan(pv)) pv = 0;
+      float th = id(gen_detect_threshold).state;
+      if (isnan(th)) th = 150;
+      float excess = inj - pv;
+      if (id(generator_running).state)
+        return excess > th / 2;
+      return excess > th && bat > 0;
+    filters:
+      - delayed_on: 30s
+      - delayed_off: 60s
