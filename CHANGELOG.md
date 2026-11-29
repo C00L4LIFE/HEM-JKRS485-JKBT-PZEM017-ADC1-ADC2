@@ -43,6 +43,11 @@ taguée `vX.Y.Z` dans git.
 - « Maison AC Puissance » garde sa dernière valeur valide quand le
   générateur tourne ou que l'injection dépasse PV1 (la sortie AC n'est
   plus calculable ; elle tombait à 0).
+- « Batterie estimation - ajustement horaire PV » : la consommation réelle
+  de l'heure est calculée sur l'énergie réellement stockée (PV de l'heure −
+  Δ(JK Énergie chargée − déchargée)) ; son écart à la conso moyenne horaire
+  corrige l'estimation minuit (permet de la revoir à la baisse). Nouveau
+  helper `input_number.batterie_stock_net_heure_precedente`.
 
 ## [1.5.1] - 2026-09-30
 
