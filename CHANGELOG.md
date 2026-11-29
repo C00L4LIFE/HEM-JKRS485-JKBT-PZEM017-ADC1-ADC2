@@ -19,6 +19,9 @@ taguée `vX.Y.Z` dans git.
   au générateur.
 - `Automation/Auto-Frigo.yml` : frigo allumé dès que le générateur tourne
   (à toute heure, après 15 min d'arrêt) et jamais coupé pendant qu'il tourne.
+- `Automation/Generateur En marche HA.yaml` : capteur modèle HA
+  `binary_sensor.generateur_en_marche_ha` (même logique, calculée dans HA ;
+  reprend l'état de l'ESP s'il l'expose) pour Auto-Frigo sans reflasher.
 - `jk-cyd.yaml` : firmware d'écran tactile ESP32-2432S024R (CYD 2,4") pour
   visualiser et piloter le JK BMS en Bluetooth (LVGL, 4 onglets : batterie,
   cellules, contrôle MOS/équilibreur/BT, infos, appairage BT). Version

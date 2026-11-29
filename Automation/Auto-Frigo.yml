@@ -14,7 +14,7 @@ triggers:
     domain: switch
     trigger: device
   - trigger: state
-    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+    entity_id: binary_sensor.generateur_en_marche_ha
     to:
       - 'on'
       - 'off'
@@ -37,7 +37,7 @@ actions:
                 condition: not
                 conditions:
                   - condition: state
-                    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+                    entity_id: binary_sensor.generateur_en_marche_ha
                     state: 'on'
               - condition: or
                 conditions:
@@ -125,7 +125,7 @@ actions:
                 conditions:
                   - alias: Generateur en marche (a toute heure)
                     condition: state
-                    entity_id: binary_sensor.energy_hem_jk_generateur_en_marche
+                    entity_id: binary_sensor.generateur_en_marche_ha
                     state: 'on'
                   - alias: Solaire 09:00-16:00 selon batterie
                     condition: and

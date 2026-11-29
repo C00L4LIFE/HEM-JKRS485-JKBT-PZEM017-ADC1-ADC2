@@ -1,0 +1,39 @@
+# Générateur En marche, calculé dans Home Assistant (sans reflasher l'ESP).
+# A coller dans configuration.yaml (ou un fichier de packages), puis
+# Outils de développement > YAML > Recharger "Entités de modèle".
+#
+# - Si l'ESP expose déjà binary_sensor.energy_hem_jk_generateur_en_marche
+#   (firmware >= ae4d05f), on reprend simplement son état.
+# - Sinon, même logique que packages/energy.yaml :
+#     démarrage : injection onduleur - PV1 > seuil ET JK en charge (> 0 W)
+#     arrêt     : injection onduleur - PV1 < seuil / 2
+#   confirmé 30 s, relâché après 60 s. Seuil = number de l'ESP s'il existe,
+#   sinon 150 W.
+# Entité créée : binary_sensor.generateur_en_marche_ha (utilisée par Auto-Frigo)
+template:
+  - binary_sensor:
+      - name: "Generateur En marche HA"
+        unique_id: hem_jk_generateur_en_marche_ha
+        device_class: running
+        icon: mdi:engine
+        delay_on:
+          seconds: 30
+        delay_off:
+          seconds: 60
+        state: >
+          {% set esp = states('binary_sensor.energy_hem_jk_generateur_en_marche') %}
+          {% if esp in ['on', 'off'] %}
+            {{ esp == 'on' }}
+          {% else %}
+            {% set inj = states('sensor.energy_hem_jk_onduleur_puissance_injectee') %}
+            {% set bat = states('sensor.energy_hem_jk_jk_puissance') %}
+            {% set pv = states('sensor.energy_hem_jk_pv_puissance') | float(0) %}
+            {% set th = states('number.energy_hem_jk_generateur_seuil_detection') | float(150) %}
+            {% if not is_number(inj) or not is_number(bat) %}
+              false
+            {% elif this.state == 'on' %}
+              {{ inj | float - pv > th / 2 }}
+            {% else %}
+              {{ inj | float - pv > th and bat | float > 0 }}
+            {% endif %}
+          {% endif %}
