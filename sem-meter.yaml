@@ -1,0 +1,290 @@
+# =============================================================================
+# SEM-METER (Fusion Energy W338) - compteur AC 16 pinces + 3 arrivées
+#
+# Mesure toute la maison pour Home Assistant. Le relay board RMMBS lit les mêmes
+# mesures par MQTT pour facturer des abonnés : contrat dans
+# components/sem_meter/sem_format.h, à ne pas changer d'un seul côté.
+#
+#   python -m esphome -s composants components run sem-meter.yaml   # fichiers locaux
+#
+#   main_1 = Inverter OUT (phase A)      ct_01 à ct_16 = pinces 50 A
+#   main_2 = Secteur IN EDH (phase B)
+#   main_3 = Générateur IN (phase C)
+#
+# AVANT DE FACTURER, lire "SEM-METER" dans README.md : l'AT32 qui mesure moyenne
+# les tensions des sources présentes.
+#
+# Wi-Fi : wifi_ssid au tout premier démarrage (first_wifi), puis le réseau choisi au
+# portail (AP "sem-meter", ap_password), qui survit aux mises à jour. Dernier recours : 5 mises sous tension de
+# moins de 10 s d'affilée effacent le Wi-Fi seulement.
+#
+# Matériel (source : communauté, NON vérifié sur cette carte) :
+#   ESP32-S3-WROOM-1U 16 Mo, AT32F421 -> GPIO39, buzzer GPIO41, LED GPIO2
+# =============================================================================
+
+substitutions:
+  name: sem-meter
+  friendly_name: "SEM-Meter"
+  project_version: "1.0.0"
+  # Partie de tous les topics et identifiants : ne JAMAIS la changer
+  compteur: sem1
+  composants: github://C00L4LIFE/HEM-JKRS485-JKBT-PZEM017-ADC1-ADC2@main
+  at32_rx_pin: "39"
+  buzzer_pin: "41"
+  led_pin: "2"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  comment: "Compteur AC SEM-METER (16 pinces, 3 arrivées)"
+  project:
+    name: "c00l4life.sem-meter"
+    version: ${project_version}
+  on_boot:
+    priority: -100
+    then:
+      # Démarrages rapprochés : autant de bips, son long quand le Wi-Fi est effacé
+      - if:
+          condition:
+            lambda: 'return id(sem).quick_boots() >= 2;'
+          then:
+            - rtttl.play:
+                rtttl: !lambda |-
+                  if (id(sem).quick_boots() >= 5) return std::string("reset:d=2,o=6,b=100:c,c");
+                  std::string s = "boot:d=16,o=6,b=120:";
+                  for (int i = 0; i < id(sem).quick_boots(); i++) s += i ? ",c,p" : "c,p";
+                  return s;
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: ${composants}
+    components: [sem_meter]
+    refresh: 0s
+
+logger:
+  level: INFO
+
+wifi:
+  domain: .internal  # nom servi par OPNsense, traverse les VLAN (OTA, tableau de bord)
+  reboot_timeout: 0s
+  ap:
+    ssid: ${name}
+    password: !secret ap_password
+    ap_timeout: 60s
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  local: true
+  auth:
+    type: digest
+    username: admin
+    password: !secret ap_password  # valeur de départ, se change sur /capteurs
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Présence : semmeter/<compteur>/status = online / offline (LWT, retenu)
+# Valeurs de départ : adresse, utilisateur et mot de passe se règlent sur /capteurs
+mqtt:
+  broker: !secret mqtt_broker
+  username: !secret mqtt_user
+  password: !secret mqtt_password
+  topic_prefix: semmeter/${compteur}
+  log_topic: null
+  reboot_timeout: 0s
+
+uart:
+  id: at32_uart
+  rx_pin: ${at32_rx_pin}
+  baud_rate: 115200
+  rx_buffer_size: 2048
+
+sem_meter:
+  id: sem
+  uart_id: at32_uart
+  meter_id: ${compteur}
+  version: ${project_version}
+  first_wifi:
+    ssid: !secret wifi_ssid
+    password: !secret wifi_password
+
+output:
+  - platform: ledc
+    id: buzzer
+    pin: ${buzzer_pin}
+  - platform: gpio
+    id: led
+    pin: ${led_pin}
+
+rtttl:
+  id: rtttl_player
+  output: buzzer
+
+globals:
+  - id: fault_code
+    type: int
+    initial_value: '0'
+  - id: fault_beeped
+    type: int
+    initial_value: '0'
+  - id: fault_since
+    type: uint32_t
+    initial_value: '0'
+  - id: led_step
+    type: int
+    initial_value: '0'
+
+# Défaut : 1 = Wi-Fi absent, 2 = MQTT absent, 3 = AT32 muet.
+# LED : fixe = tout va bien, sinon autant d'éclats que le code.
+# Buzzer : le code une seule fois, après 60 s de défaut.
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          int code = !wifi::global_wifi_component->is_connected() ? 1
+                     : !mqtt::global_mqtt_client->is_connected() ? 2
+                     : !id(sem).is_online() ? 3 : 0;
+          if (code != id(fault_code)) {
+            id(fault_code) = code;
+            id(fault_since) = millis();
+            if (code == 0) id(fault_beeped) = 0;
+          }
+          id(led_step) = (id(led_step) + 1) % 12;
+          bool on = code == 0 || (id(led_step) % 2 == 0 && id(led_step) / 2 < code);
+          id(led).set_state(on);
+          if (code != 0 && code != id(fault_beeped) && millis() - id(fault_since) > 60000) {
+            id(fault_beeped) = code;
+            std::string s = "defaut:d=8,o=5,b=120:a,p";
+            for (int i = 1; i < code; i++) s += ",a,p";
+            id(rtttl_player).play(s);
+          }
+
+number:
+  - platform: template
+    name: "Source Seuil présence"
+    id: source_min_v
+    unit_of_measurement: V
+    min_value: 70
+    max_value: 130
+    step: 1
+    initial_value: 80
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+  - platform: template
+    name: "Source Délai présence"
+    id: source_delay
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 300
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+  - platform: template
+    name: "Tension Minimum"
+    id: volt_min
+    unit_of_measurement: V
+    min_value: 80
+    max_value: 130
+    step: 1
+    initial_value: 105
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+  - platform: template
+    name: "Tension Maximum"
+    id: volt_max
+    unit_of_measurement: V
+    min_value: 110
+    max_value: 150
+    step: 1
+    initial_value: 130
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+
+button:
+  # Mot de passe de la page web oublié : revient à ap_password
+  - platform: template
+    name: "Réinitialiser mot de passe web"
+    entity_category: config
+    icon: "mdi:lock-reset"
+    on_press:
+      - lambda: 'id(sem).reset_web_password();'
+
+binary_sensor:
+  - platform: template
+    name: "Inverter présent"
+    device_class: power
+    lambda: 'return id(sem).source_voltage(0) >= id(source_min_v).state;'
+    filters:
+      - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
+  - platform: template
+    name: "EDH présent"
+    device_class: power
+    lambda: 'return id(sem).source_voltage(1) >= id(source_min_v).state;'
+    filters:
+      - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
+  - platform: template
+    name: "Générateur en marche"
+    device_class: running
+    lambda: 'return id(sem).source_voltage(2) >= id(source_min_v).state;'
+    filters:
+      - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
+  - platform: template
+    name: "Tension hors plage"
+    device_class: problem
+    lambda: |-
+      for (int i = 0; i < 3; i++) {
+        float v = id(sem).source_voltage(i);
+        if (v >= id(source_min_v).state && (v < id(volt_min).state || v > id(volt_max).state)) return true;
+      }
+      return false;
+    filters:
+      - delayed_on_off: 10s
+  - platform: template
+    name: "Surcharge"
+    device_class: problem
+    lambda: 'return id(sem).overload();'
+  - platform: template
+    name: "AT32 muet"
+    device_class: problem
+    entity_category: diagnostic
+    lambda: 'return !id(sem).is_online();'
+    filters:
+      - delayed_on: 10s
+  # Plusieurs sources présentes : tensions et puissances approchées (voir README)
+  - platform: template
+    name: "Référence de tension douteuse"
+    device_class: problem
+    entity_category: diagnostic
+    lambda: 'return id(sem).doubtful_reference();'
+
+text_sensor:
+  - platform: template
+    name: "Circuits en surcharge"
+    update_interval: 10s
+    lambda: |-
+      std::string names = id(sem).overload_names();
+      return names.empty() ? std::string("Aucun") : names.substr(0, 250);
+
+sensor:
+  - platform: wifi_signal
+    name: "Signal WiFi"
+    entity_category: diagnostic
+    update_interval: 60s

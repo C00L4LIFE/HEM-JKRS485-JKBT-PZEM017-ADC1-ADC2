@@ -10,6 +10,9 @@ taguée `vX.Y.Z` dans git.
 ## [Non publié]
 
 ### Ajouté
+- `sem-meter.yaml` + `components/sem_meter` : firmware du compteur AC SEM-METER
+  (16 pinces, 3 arrivées), publié par MQTT pour Home Assistant et le relay
+  board RMMBS. Version indépendante du HEM (1.0.0).
 - Générateur détecté indirectement (pas de capteur) : **« Générateur En
   marche »** = injection onduleur > PV1 + « Générateur Seuil détection »
   (150 W) et JK en charge, confirmé 30 s, arrêt après 60 s sous seuil / 2.

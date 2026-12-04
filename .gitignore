@@ -10,3 +10,6 @@ HA_UI/
 
 # Build PlatformIO (bancs de test)
 .pio/
+
+# Sauvegardes de flash (contiennent le Wi-Fi de la carte)
+sauvegardes/

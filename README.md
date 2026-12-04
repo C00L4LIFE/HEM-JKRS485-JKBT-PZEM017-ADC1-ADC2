@@ -204,6 +204,86 @@ portail captif répond à toute autre adresse. Le réseau choisi est mémorisé
 démarrage à la place de celui de `secrets.yaml`, même après une modification
 du YAML (ESPHome, lui, l'oublie à chaque changement de configuration).
 
+## SEM-METER (compteur AC 16 pinces) — `sem-meter.yaml`
+
+Firmware séparé du compteur Fusion Energy W338 (ESP32-S3 + AT32F421). Il publie
+19 capteurs par MQTT pour Home Assistant **et** pour le relay board RMMBS, qui
+facture des abonnés avec certaines pinces.
+
+| ID | Source | Tension |
+|---|---|---|
+| `main_1` | Inverter OUT | entrée A |
+| `main_2` | Secteur IN (EDH) | entrée B |
+| `main_3` | Générateur IN | entrée C |
+| `ct_01` à `ct_16` | circuits, pinces 50 A | celle de `main_1` |
+
+### Limite de mesure à connaître avant de facturer
+
+D'après le code de l'AT32 ([analyse publique](https://github.com/tinic/semmeter-nem)),
+à confirmer sur la carte :
+
+- il remplace la tension de chaque source présente par **la moyenne de toutes**
+  (constaté sur la carte le 2026-12-04 : fil bleu en l'air, il lit 103,6 V partout au
+  lieu d'environ 120 V) ;
+- il choisit à chaque cycle la phase de référence d'une pince d'après l'angle du
+  courant. Entre sources non synchronisées, ce choix peut tomber sur la mauvaise ;
+- sans tension sur l'entrée A, les puissances des autres entrées tombent à 0.
+
+Fils de tension : noir = A (alimente aussi la carte), rouge = B, bleu = C, blanc = neutre.
+
+**Câblage retenu** (étape f du manuel) : noir sur la phase de l'Inverter OUT ; blanc,
+rouge et bleu sur le neutre. Avec une seule source, rien de cela ne joue : c'est le
+câblage à utiliser pour facturer. On perd alors la présence EDH / générateur.
+« Référence de tension douteuse » signale le cas contraire, et
+`http://<ip>/diagnostic` montre les champs bruts à comparer avec un PZEM.
+
+### Branchement USB (carte W338 v2.3)
+
+Débrancher le connecteur secteur **de la carte**, attendre 10 min, puis relier un câble USB :
+
+| Fil USB | Sur la carte |
+|---|---|
+| GND (noir) | J4 `GND` (pastille carrée) |
+| D+ (vert) | J4 `USB+` |
+| D- (blanc) | J4 `USB-` |
+| 5 V (rouge) | pastille carrée marquée `5.0V`, au dos. **Jamais sur `3.3V`** |
+
+Relier J4 `IO_0` à `GND` avant de brancher l'USB (mode téléchargement), l'enlever ensuite.
+
+Les entrées de tension A, B, C et N rejoignent la partie basse tension par des
+résistances (environ 2 MΩ chacune) : ce n'est pas une isolation complète.
+
+### Mise en service
+
+1. Sauvegarder la flash d'origine et vérifier la copie **avant** toute écriture :
+   `python tools/sauvegarde_sem_meter.py` (lecture seule, copie dans `sauvegardes/`).
+   Pour revenir au firmware d'origine : `esptool --port COM5 write-flash 0 <copie>.bin`
+2. `python -m esphome -s composants components run sem-meter.yaml`
+   (sans `-s`, le composant est pris sur GitHub).
+3. Le compteur rejoint `wifi_ssid`. S'il n'y arrive pas, il crée le Wi-Fi `sem-meter`
+   (`ap_password`) pour choisir un autre réseau.
+4. Ouvrir `http://<ip>/capteurs` (`admin` / `ap_password`) et **changer le mot de
+   passe**. Le broker et le compte MQTT s'y changent aussi ; au départ, ce sont
+   `mqtt_broker`, `mqtt_user` et `mqtt_password`.
+
+Mot de passe web oublié : bouton « Réinitialiser mot de passe web » dans Home Assistant.
+
+**Ne jamais brancher l'USB ou un adaptateur série quand les fils de tension sont
+raccordés au secteur.**
+
+### Utilisation
+
+- `http://<ip>/capteurs` (utilisateur `admin`) : noms, emplacements, calibration,
+  seuils de surcharge, redémarrage, réinitialisations. Un nom ne change aucun
+  identifiant. L'emplacement ne propose la pièce dans Home Assistant qu'à la
+  **création** de l'appareil.
+- LED fixe = tout va bien ; sinon 1 éclat = Wi-Fi, 2 = MQTT, 3 = AT32 muet.
+- 5 mises sous tension de moins de 10 s d'affilée effacent le Wi-Fi seulement.
+- Énergie : cumul sauvegardé chaque minute ; une coupure en perd une minute au plus.
+- Comptes du broker : le compteur écrit dans `semmeter/#` et `homeassistant/#`, le
+  relay board a un compte à part en lecture seule sur `semmeter/#`.
+- Test du décodeur sans la carte : [`tests/sem_meter`](tests/sem_meter/test.cpp).
+
 ## Gestion de version
 
 SemVer. Pour publier une version :
