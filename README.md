@@ -210,11 +210,11 @@ Firmware séparé du compteur Fusion Energy W338 (ESP32-S3 + AT32F421). Il publi
 19 capteurs par MQTT pour Home Assistant **et** pour le relay board RMMBS, qui
 facture des abonnés avec certaines pinces.
 
-| ID | Source | Tension |
+| ID | Nom par défaut | Tension |
 |---|---|---|
-| `main_1` | Inverter OUT | entrée A |
-| `main_2` | Secteur IN (EDH) | entrée B |
-| `main_3` | Générateur IN | entrée C |
+| `main_1` | Phase L1 | phase A |
+| `main_2` | Phase L2 | phase B |
+| `main_3` | Phase L3 | phase C |
 | `ct_01` à `ct_16` | circuits, pinces 50 A | celle de `main_1` |
 
 ### Limite de mesure à connaître avant de facturer
@@ -233,7 +233,7 @@ Fils de tension : noir = A (alimente aussi la carte), rouge = B, bleu = C, blanc
 
 **Câblage retenu** (étape f du manuel) : noir sur la phase de l'Inverter OUT ; blanc,
 rouge et bleu sur le neutre. Avec une seule source, rien de cela ne joue : c'est le
-câblage à utiliser pour facturer. On perd alors la présence EDH / générateur.
+câblage à utiliser pour facturer.
 « Référence de tension douteuse » signale le cas contraire, et
 `http://<ip>/diagnostic` montre les champs bruts à comparer avec un PZEM.
 

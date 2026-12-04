@@ -45,7 +45,7 @@ std::string SemMeter::sensor_id(int i) {
 
 static SemConfig default_config(int i) {
   SemConfig c{};
-  static const char *const MAINS[] = {"Inverter OUT", "Secteur IN (EDH)", "Générateur IN"};
+  static const char *const MAINS[] = {"Phase L1", "Phase L2", "Phase L3"};
   if (i >= SEM_FIRST_MAIN) {
     snprintf(c.name, sizeof(c.name), "%s", MAINS[i - SEM_FIRST_MAIN]);
   } else {
@@ -261,7 +261,7 @@ bool SemMeter::doubtful_reference() const {
   if (!this->online_)
     return false;
   const SemFrame &f = this->decoder_.frame();
-  // Avec plusieurs sources, l'AT32 moyenne leurs tensions et choisit seul la référence
+  // Avec plusieurs phases, l'AT32 moyenne leurs tensions et choisit seul la référence
   if (f.phases[1].present() || f.phases[2].present())
     return true;
   for (int i = 0; i < SEM_FIRST_MAIN; i++) {

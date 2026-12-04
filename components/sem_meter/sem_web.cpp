@@ -86,7 +86,7 @@ void SemWeb::send_page_(AsyncWebServerRequest *request) {
   AsyncResponseStream *s = request->beginResponseStream("text/html; charset=utf-8");
   s->print(PAGE_HEAD);
   for (int n = 0; n < SEM_CHANNELS; n++) {
-    const int i = (n + SEM_FIRST_MAIN) % SEM_CHANNELS;  // les 3 arrivées d'abord
+    const int i = (n + SEM_FIRST_MAIN) % SEM_CHANNELS;  // les 3 phases d'abord
     const SemConfig &c = this->meter_->config(i);
     const SemValues &v = this->meter_->values(i);
     s->printf("<form><input type=hidden name=i value=%d><b>%s</b>", i, SemMeter::sensor_id(i).c_str());

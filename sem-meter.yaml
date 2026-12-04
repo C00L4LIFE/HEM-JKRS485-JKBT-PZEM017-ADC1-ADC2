@@ -1,5 +1,5 @@
 # =============================================================================
-# SEM-METER (Fusion Energy W338) - compteur AC 16 pinces + 3 arrivées
+# SEM-METER (Fusion Energy W338) - compteur AC 16 pinces + 3 phases
 #
 # Mesure toute la maison pour Home Assistant. Le relay board RMMBS lit les mêmes
 # mesures par MQTT pour facturer des abonnés : contrat dans
@@ -7,12 +7,12 @@
 #
 #   python -m esphome -s composants components run sem-meter.yaml   # fichiers locaux
 #
-#   main_1 = Inverter OUT (phase A)      ct_01 à ct_16 = pinces 50 A
-#   main_2 = Secteur IN EDH (phase B)
-#   main_3 = Générateur IN (phase C)
+#   main_1 = phase A (L1)      ct_01 à ct_16 = pinces 50 A
+#   main_2 = phase B (L2)
+#   main_3 = phase C (L3)
 #
 # AVANT DE FACTURER, lire "SEM-METER" dans README.md : l'AT32 qui mesure moyenne
-# les tensions des sources présentes.
+# les tensions des phases présentes.
 #
 # Wi-Fi : wifi_ssid au tout premier démarrage (first_wifi), puis le réseau choisi au
 # portail (AP "sem-meter", ap_password), qui survit aux mises à jour. Dernier recours : 5 mises sous tension de
@@ -25,7 +25,7 @@
 substitutions:
   name: sem-meter
   friendly_name: "SEM-Meter"
-  project_version: "1.1.0"
+  project_version: "1.2.0"
   # Partie de tous les topics et identifiants : ne JAMAIS la changer
   compteur: sem1
   composants: github://C00L4LIFE/HEM-JKRS485-JKBT-PZEM017-ADC1-ADC2@main
@@ -36,7 +36,7 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  comment: "Compteur AC SEM-METER (16 pinces, 3 arrivées)"
+  comment: "Compteur AC SEM-METER (16 pinces, 3 phases)"
   project:
     name: "c00l4life.sem-meter"
     version: ${project_version}
@@ -104,7 +104,10 @@ mqtt:
   username: !secret mqtt_user
   password: !secret mqtt_password
   topic_prefix: semmeter/${compteur}
-  log_topic: null
+  # Journaux ESPHome : le tableau de bord ne sait pas les lire par la page web (digest)
+  log_topic:
+    topic: semmeter/${compteur}/debug
+    retain: false
   reboot_timeout: 0s
 
 uart:
@@ -175,7 +178,7 @@ interval:
 
 number:
   - platform: template
-    name: "Source Seuil présence"
+    name: "Phase Seuil présence"
     id: source_min_v
     unit_of_measurement: V
     min_value: 70
@@ -187,7 +190,7 @@ number:
     entity_category: config
     mode: box
   - platform: template
-    name: "Source Délai présence"
+    name: "Phase Délai présence"
     id: source_delay
     unit_of_measurement: s
     min_value: 0
@@ -234,20 +237,20 @@ button:
 
 binary_sensor:
   - platform: template
-    name: "Inverter présent"
+    name: "Phase A présente"
     device_class: power
     lambda: 'return id(sem).source_voltage(0) >= id(source_min_v).state;'
     filters:
       - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
   - platform: template
-    name: "EDH présent"
+    name: "Phase B présente"
     device_class: power
     lambda: 'return id(sem).source_voltage(1) >= id(source_min_v).state;'
     filters:
       - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
   - platform: template
-    name: "Générateur en marche"
-    device_class: running
+    name: "Phase C présente"
+    device_class: power
     lambda: 'return id(sem).source_voltage(2) >= id(source_min_v).state;'
     filters:
       - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
@@ -273,7 +276,7 @@ binary_sensor:
     lambda: 'return !id(sem).is_online();'
     filters:
       - delayed_on: 10s
-  # Plusieurs sources présentes : tensions et puissances approchées (voir README)
+  # Plusieurs phases présentes : tensions et puissances approchées (voir README)
   - platform: template
     name: "Référence de tension douteuse"
     device_class: problem

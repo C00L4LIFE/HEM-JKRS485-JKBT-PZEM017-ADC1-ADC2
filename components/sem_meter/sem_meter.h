@@ -47,7 +47,7 @@ class SemMeter : public Component, public uart::UARTDevice {
   float get_setup_priority() const override { return setup_priority::DATA; }
 
   bool is_online() const { return this->online_; }
-  // Tension d'une source (0 = A, 1 = B, 2 = C), 0 si absente ou AT32 muet
+  // Tension d'une phase (0 = A, 1 = B, 2 = C), 0 si absente ou AT32 muet
   float source_voltage(int phase) const { return this->online_ ? this->values_[SEM_FIRST_MAIN + phase].v : 0.0f; }
   bool overload() const;
   std::string overload_names() const;
