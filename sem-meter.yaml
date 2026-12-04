@@ -25,7 +25,7 @@
 substitutions:
   name: sem-meter
   friendly_name: "SEM-Meter"
-  project_version: "1.0.0"
+  project_version: "1.1.0"
   # Partie de tous les topics et identifiants : ne JAMAIS la changer
   compteur: sem1
   composants: github://C00L4LIFE/HEM-JKRS485-JKBT-PZEM017-ADC1-ADC2@main
@@ -91,6 +91,11 @@ web_server:
 ota:
   - platform: esphome
     password: !secret ota_password
+    # La boucle est bloquée pendant l'OTA : la LED suit la progression (~1 fois/s)
+    on_progress:
+      - lambda: |-
+          id(led_step) ^= 1;
+          id(led).set_state(id(led_step) & 1);
 
 # Présence : semmeter/<compteur>/status = online / offline (LWT, retenu)
 # Valeurs de départ : adresse, utilisateur et mot de passe se règlent sur /capteurs

@@ -278,6 +278,7 @@ raccordés au secteur.**
   identifiant. L'emplacement ne propose la pièce dans Home Assistant qu'à la
   **création** de l'appareil.
 - LED fixe = tout va bien ; sinon 1 éclat = Wi-Fi, 2 = MQTT, 3 = AT32 muet.
+  Clignotement lent et régulier = mise à jour par Wi-Fi en cours, ne pas couper.
 - 5 mises sous tension de moins de 10 s d'affilée effacent le Wi-Fi seulement.
 - Énergie : cumul sauvegardé chaque minute ; une coupure en perd une minute au plus.
 - Comptes du broker : le compteur écrit dans `semmeter/#` et `homeassistant/#`, le
