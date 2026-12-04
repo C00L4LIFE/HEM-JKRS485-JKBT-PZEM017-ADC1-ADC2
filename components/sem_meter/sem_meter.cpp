@@ -34,7 +34,7 @@ static constexpr uint8_t QUICK_BOOT_MAX = 5;
 static constexpr uint32_t ALL_CHANNELS = (1UL << SEM_CHANNELS) - 1;
 
 std::string SemMeter::sensor_id(int i) {
-  char id[8];
+  char id[20];
   if (i >= SEM_FIRST_MAIN) {
     snprintf(id, sizeof(id), "main_%d", i - SEM_FIRST_MAIN + 1);
   } else {
@@ -387,7 +387,6 @@ void SemMeter::publish_discovery_(int i) {
 
 void SemMeter::dump_config() {
   ESP_LOGCONFIG(TAG, "SEM-METER %s (%d capteurs)", this->meter_id_, SEM_CHANNELS);
-  this->check_uart_settings(115200);
 }
 
 }  // namespace esphome::sem_meter
