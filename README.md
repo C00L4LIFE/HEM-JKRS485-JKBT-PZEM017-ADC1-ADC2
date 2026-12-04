@@ -22,6 +22,7 @@ Version courante : voir [`VERSION`](VERSION) et [`CHANGELOG.md`](CHANGELOG.md).
 |---|---|---|---|
 | JK BMS (JK-PB, v19) | UART1 RS485, 115200 | **RX 16**, DE/RE **4** (forcé BAS), TX 17 non utilisé | MAX485 existant de l'eSmart3. RJ45 « RS485 » du JK : 1 = B, 2 = A, 3 = GND. DIP du JK = **0x00 (maître)** |
 | PZEM-017 | UART2 Modbus RTU, 9600 8N2 | **RX 13 / TX 14 / DE-RE 18** | Nouveau MAX485 (ou module auto-direction : retirer `flow_control_pin`). Alimenter le PZEM en **5 V** par son connecteur com. Shunt sur le **négatif panneaux**, avant le régulateur |
+| 2 PZEM-004T v3 (EDH, générateur) | UART Modbus, 9600 8N1 | **RX 19 / TX 23** | Voir « Arrivées AC » |
 | ADS1115 | I2C 0x48 | SDA 21 / SCL 22 | ADC1 = A0-A1, ADC2 = A2-A3 |
 | JBD BMS | BLE | — | MAC `jbd_bms_mac_address` |
 | JK BMS (paramétrage) | BLE | — | MAC `jk_bms_mac_address` |
@@ -29,12 +30,28 @@ Version courante : voir [`VERSION`](VERSION) et [`CHANGELOG.md`](CHANGELOG.md).
 | 4 entrées | GPIO | 33 (pull-up), 34/35/36 (pull-up externe) | |
 | LED statut | GPIO | 2 | |
 
-UART : UART0 = logger, UART1 = JK, UART2 = PZEM-017 (les 3 UART matériels de l'ESP32).
+Les 3 UART de l'ESP32 sont pris (JK, PZEM-017, PZEM-004T) : pas de logs USB, seulement par Wi-Fi.
 
 ### Pourquoi ces pins pour le PZEM-017
 13/14 étaient le bus du PZEM-004T (désactivé) : aucun changement de câblage
 côté ESP. GPIO18 est libre, n'est pas une broche de démarrage (strapping) et
 ne bouge pas au boot : idéal pour le DE/RE.
+
+### Arrivées AC : 2 PZEM-004T v3
+
+| PZEM | Vers |
+|---|---|
+| 5V, GND | 5 V et GND du HEM |
+| TX des 2 modules | GPIO19, **à travers un convertisseur 5 V / 3,3 V** |
+| RX des 2 modules | GPIO23, par le même convertisseur |
+| L, N et pince | la source (EDH ou générateur), **avant l'inverseur** |
+
+Les deux sortent d'usine avec la même adresse. Brancher **un seul** PZEM (secteur et
+série), appuyer sur « EDH Programmer adresse », le débrancher, puis faire l'autre avec
+« Générateur AC Programmer adresse ». Couper le courant avant chaque branchement.
+
+Un PZEM sans secteur ne répond pas : « Présent » s'éteint et les mesures passent à 0.
+La détection indirecte du générateur (Auto-Frigo) n'est pas modifiée.
 
 ## JK BMS : écoute RS485 + paramétrage Bluetooth
 

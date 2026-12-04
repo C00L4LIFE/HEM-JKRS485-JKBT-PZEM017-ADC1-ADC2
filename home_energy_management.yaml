@@ -15,7 +15,7 @@
 # =============================================================================
 # Matériel :
 #   - ESP32 DevKit (esp32dev)
-#   - UART0 : logger (USB)
+#   - UART0 : 2 PZEM-004T v3 (EDH, générateur) RX 19 / TX 23 ; logs par Wi-Fi seulement
 #   - UART1 : JK BMS RS485 écoute seule  RX 16 (TX 17 non utilisé) / DE-RE 4 forcé BAS
 #   - UART2 : PZEM-017 Modbus RTU        RX 13 / TX 14 / DE-RE 18 (9600 8N2, adr. 1)
 #   - JBD BMS via BLE (client permanent) + JK BMS via BLE (client à la demande)
@@ -124,6 +124,7 @@ packages:
       - packages/jk_bms_ble_config.yaml
       - packages/jbd_bms_ble.yaml
       - packages/pzem017_solar.yaml
+      - packages/pzem004t_ac.yaml
       - packages/ads1115_adc.yaml
       - packages/pv2_powermr.yaml
       - packages/onduleur_adc2.yaml
@@ -131,7 +132,7 @@ packages:
 
 logger:
   level: INFO
-  # ESP32 = 3 UART matériels : UART0 (logger) + JK RS485 + PZEM-017.
+  # ESP32 = 3 UART matériels, tous pris : pas de logs USB (packages/pzem004t_ac.yaml)
   logs:
     jk_rs485_sniffer: WARN
     jk_rs485_bms: WARN

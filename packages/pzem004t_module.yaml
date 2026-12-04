@@ -1,0 +1,70 @@
+# Un PZEM-004T v3. Inclus 2 fois par pzem004t_ac.yaml (variables pz, pz_name, pz_address).
+
+globals:
+  - id: ${pz}_last_ms
+    type: uint32_t
+    initial_value: '0'
+
+sensor:
+  - platform: pzemac
+    id: ${pz}_pzem
+    modbus_id: modbus_pzem_ac
+    address: ${pz_address}
+    update_interval: 5s
+    voltage:
+      name: "${pz_name} Tension"
+      id: ${pz}_voltage
+      on_value:
+        - lambda: 'if (x > 0) id(${pz}_last_ms) = millis();'
+    current:
+      name: "${pz_name} Courant"
+      id: ${pz}_current
+      accuracy_decimals: 2
+    power:
+      name: "${pz_name} Puissance"
+      id: ${pz}_power
+      accuracy_decimals: 0
+    # Compteur gardé par le PZEM lui-même, même sans courant
+    energy:
+      name: "${pz_name} Énergie"
+      id: ${pz}_energy
+    frequency:
+      name: "${pz_name} Fréquence"
+      id: ${pz}_frequency
+    power_factor:
+      name: "${pz_name} Facteur de puissance"
+      id: ${pz}_power_factor
+
+binary_sensor:
+  - platform: template
+    name: "${pz_name} Présent"
+    id: ${pz}_present
+    device_class: power
+    lambda: 'return id(${pz}_last_ms) != 0 && millis() - id(${pz}_last_ms) < 15000;'
+
+# Source absente : 0 plutôt qu'une ancienne mesure figée
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (millis() < 15000 || id(${pz}_present).state || id(${pz}_voltage).state == 0) return;
+          id(${pz}_voltage).publish_state(0);
+          id(${pz}_current).publish_state(0);
+          id(${pz}_power).publish_state(0);
+          id(${pz}_frequency).publish_state(0);
+          id(${pz}_power_factor).publish_state(0);
+
+button:
+  # 0xF8 = adresse à laquelle tout PZEM répond : refusé si les 2 sont en marche
+  - platform: template
+    name: "${pz_name} Programmer adresse"
+    entity_category: config
+    icon: "mdi:identifier"
+    on_press:
+      - lambda: |-
+          if (id(edh_present).state && id(gen_ac_present).state) {
+            ESP_LOGW("pzem_ac", "Adresse non changée : brancher un seul PZEM");
+            return;
+          }
+          const uint8_t pdu[] = {0x06, 0x00, 0x02, 0x00, ${pz_address}};
+          id(modbus_pzem_ac).queue_pdu(0xF8, pdu);

@@ -1,0 +1,51 @@
+# =============================================================================
+# Arrivées AC : 2 PZEM-004T v3 (EDH et générateur) sur le même port série
+#
+# L'ESP32 n'a que 3 UART (JK, PZEM-017, logs USB) : les logs USB sont coupés
+# pour libérer le troisième. Les logs restent visibles par le Wi-Fi.
+#
+# Chaque PZEM se branche sur SA source, avant l'inverseur. Il s'alimente par
+# cette source : sans réponse, la source est absente et les mesures passent à 0.
+#
+# ADRESSES : les 2 modules sortent d'usine avec la même. Brancher UN SEUL PZEM
+# (secteur + série), appuyer sur "... Programmer adresse", puis faire l'autre.
+#
+# La détection indirecte du générateur (energy.yaml) ne change pas.
+# =============================================================================
+
+substitutions:
+  pzem_ac_rx_pin: "19"  # <- TX des PZEM, en 3,3 V
+  pzem_ac_tx_pin: "23"  # -> RX des PZEM
+
+logger:
+  baud_rate: 0
+  logs:
+    modbus: ERROR  # une source absente ne répond pas : un avertissement toutes les 5 s
+
+uart:
+  - id: uart_pzem_ac
+    rx_pin:
+      number: ${pzem_ac_rx_pin}
+      mode:
+        input: true
+        pullup: true
+    tx_pin: ${pzem_ac_tx_pin}
+    baud_rate: 9600
+
+modbus:
+  - id: modbus_pzem_ac
+    uart_id: uart_pzem_ac
+
+packages:
+  pzem_edh: !include
+    file: pzem004t_module.yaml
+    vars:
+      pz: edh
+      pz_name: "EDH"
+      pz_address: "1"
+  pzem_gen: !include
+    file: pzem004t_module.yaml
+    vars:
+      pz: gen_ac
+      pz_name: "Générateur AC"
+      pz_address: "2"
