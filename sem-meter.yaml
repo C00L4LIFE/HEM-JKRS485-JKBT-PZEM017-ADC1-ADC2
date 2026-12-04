@@ -25,7 +25,7 @@
 substitutions:
   name: sem-meter
   friendly_name: "SEM-Meter"
-  project_version: "1.2.1"
+  project_version: "1.3.0"
   # Partie de tous les topics et identifiants : ne JAMAIS la changer
   compteur: sem1
   composants: github://C00L4LIFE/HEM-JKRS485-JKBT-PZEM017-ADC1-ADC2@main
@@ -238,21 +238,21 @@ button:
 binary_sensor:
   # trigger_on_initial_state : sans lui, un premier état connu après la connexion MQTT n'est jamais envoyé
   - platform: template
-    name: "Phase A présente"
+    name: "Phase L1 présente"
     trigger_on_initial_state: true
     device_class: power
     lambda: 'return id(sem).source_voltage(0) >= id(source_min_v).state;'
     filters:
       - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
   - platform: template
-    name: "Phase B présente"
+    name: "Phase L2 présente"
     trigger_on_initial_state: true
     device_class: power
     lambda: 'return id(sem).source_voltage(1) >= id(source_min_v).state;'
     filters:
       - delayed_on_off: !lambda 'return id(source_delay).state * 1000;'
   - platform: template
-    name: "Phase C présente"
+    name: "Phase L3 présente"
     trigger_on_initial_state: true
     device_class: power
     lambda: 'return id(sem).source_voltage(2) >= id(source_min_v).state;'

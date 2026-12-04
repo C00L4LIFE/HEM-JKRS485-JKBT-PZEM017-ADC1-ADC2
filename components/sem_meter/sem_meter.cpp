@@ -65,6 +65,12 @@ void SemMeter::setup() {
     if (!this->config_pref_[i].load(&this->config_[i]))
       this->config_[i] = default_config(i);
   }
+  // Noms par défaut d'avant la 1.2.0, enregistrés en flash depuis /capteurs
+  static const char *const OLD_MAINS[] = {"Inverter OUT", "Secteur IN (EDH)", "Générateur IN"};
+  for (int i = SEM_FIRST_MAIN; i < SEM_CHANNELS; i++) {
+    if (strcmp(this->config_[i].name, OLD_MAINS[i - SEM_FIRST_MAIN]) == 0)
+      memcpy(this->config_[i].name, default_config(i).name, SEM_TEXT_SIZE);
+  }
   this->energy_pref_ = global_preferences->make_preference<uint64_t[SEM_CHANNELS]>(PREF_ENERGY, true);
   if (!this->energy_pref_.load(&this->energy_mwh_))
     memset(this->energy_mwh_, 0, sizeof(this->energy_mwh_));
@@ -339,7 +345,8 @@ void SemMeter::publish_info_(int i) {
   mqtt::global_mqtt_client->publish(this->topic_(i, "info"), json, 0, true);
 }
 
-// Découverte Home Assistant : un appareil par capteur, rattaché au compteur
+// Découverte Home Assistant : un appareil par pince, rattaché au compteur. Les phases
+// sont des mesures de l'appareil SEM-Meter lui-même (même identifiant : la MAC).
 void SemMeter::publish_discovery_(int i) {
   struct Measure {
     const char *key, *name, *device_class, *unit, *state_class;
@@ -360,10 +367,16 @@ void SemMeter::publish_discovery_(int i) {
 
   std::string j;
   j.reserve(2600);
-  j += "{\"device\":{\"identifiers\":[\"" + uid + "\"],\"name\":\"" + c.name + "\",\"model\":\"SEM-METER " +
-       sensor_id(i) + "\",\"via_device\":\"" + mac + "\"";
-  if (c.location[0])
-    j += std::string(",\"suggested_area\":\"") + c.location + "\"";
+  const bool phase = i >= SEM_FIRST_MAIN;
+  const std::string prefix = phase ? std::string(c.name) + " " : "";
+  if (phase) {
+    j += std::string("{\"device\":{\"identifiers\":[\"") + mac + "\"],\"name\":\"" + App.get_friendly_name().c_str() + "\"";
+  } else {
+    j += "{\"device\":{\"identifiers\":[\"" + uid + "\"],\"name\":\"" + c.name + "\",\"model\":\"SEM-METER " +
+         sensor_id(i) + "\",\"via_device\":\"" + mac + "\"";
+    if (c.location[0])
+      j += std::string(",\"suggested_area\":\"") + c.location + "\"";
+  }
   j += std::string("},\"origin\":{\"name\":\"sem-meter\",\"sw_version\":\"") + this->version_ + "\"},";
   j += std::string("\"availability_mode\":\"all\",\"availability\":[{\"topic\":\"semmeter/") + this->meter_id_ +
        "/status\"},{\"topic\":\"" + state +
@@ -371,7 +384,7 @@ void SemMeter::publish_discovery_(int i) {
   j += "\"state_topic\":\"" + state + "\",\"components\":{";
   for (const Measure &m : MEASURES) {
     const std::string id = uid + "_" + m.key;
-    j += std::string("\"") + m.key + "\":{\"platform\":\"sensor\",\"name\":\"" + m.name + "\",\"unique_id\":\"" + id +
+    j += std::string("\"") + m.key + "\":{\"platform\":\"sensor\",\"name\":\"" + prefix + m.name + "\",\"unique_id\":\"" + id +
          "\",\"default_entity_id\":\"sensor." + id + "\",\"device_class\":\"" + m.device_class +
          "\",\"state_class\":\"" + m.state_class + "\",\"expire_after\":30,\"value_template\":\"{{ value_json." +
          m.key + " if value_json.ok == 1 else none }}\"";
@@ -379,7 +392,7 @@ void SemMeter::publish_discovery_(int i) {
       j += std::string(",\"unit_of_measurement\":\"") + m.unit + "\"";
     j += "},";
   }
-  j += "\"alerte\":{\"platform\":\"binary_sensor\",\"name\":\"Surcharge\",\"device_class\":\"problem\",\"unique_id\":\"" +
+  j += "\"alerte\":{\"platform\":\"binary_sensor\",\"name\":\"" + prefix + "Surcharge\",\"device_class\":\"problem\",\"unique_id\":\"" +
        uid + "_alerte\",\"default_entity_id\":\"binary_sensor." + uid + "_alerte\",\"state_topic\":\"" +
        this->topic_(i, "alerte") + "\"}}}";
   mqtt::global_mqtt_client->publish("homeassistant/device/" + uid + "/config", j, 0, true);

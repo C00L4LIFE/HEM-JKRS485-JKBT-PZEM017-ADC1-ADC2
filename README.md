@@ -234,6 +234,9 @@ facture des abonnés avec certaines pinces.
 | `main_3` | Phase L3 | phase C |
 | `ct_01` à `ct_16` | circuits, pinces 50 A | celle de `main_1` |
 
+Dans Home Assistant, les phases sont des mesures de l'appareil « SEM-Meter » ; chaque pince a
+son propre appareil.
+
 ### Limite de mesure à connaître avant de facturer
 
 D'après le code de l'AT32 ([analyse publique](https://github.com/tinic/semmeter-nem)),
