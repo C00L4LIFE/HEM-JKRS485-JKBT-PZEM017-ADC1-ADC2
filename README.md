@@ -12,7 +12,7 @@ Version courante : voir [`VERSION`](VERSION) et [`CHANGELOG.md`](CHANGELOG.md).
 | JK BMS sur un ESP32 séparé (BLE) | JK en **BLE à la demande, pour paramétrer uniquement** |
 | Tension batterie : eSmart3 / JBD | **Référence unique : JK (RS485)** |
 | Production : eSmart3 + shunt MPPT2 (ADS A0-A1) | **PZEM-017 côté panneaux**, avec calibration |
-| Shunt onduleur (ADS A2-A3) | ADC1 / ADC2 **génériques calibrables**, sans rôle |
+| Shunt onduleur (ADS A2-A3) | **DC OUT** ; l'onduleur est déduit du bilan du bus DC |
 | Protection batterie → consigne eSmart3 | Retirée (plus d'actionneur) |
 | JBD BMS en BLE | **Inchangé** |
 
@@ -23,7 +23,7 @@ Version courante : voir [`VERSION`](VERSION) et [`CHANGELOG.md`](CHANGELOG.md).
 | JK BMS (JK-PB, v19) | UART1 RS485, 115200 | **RX 16**, DE/RE **4** (forcé BAS), TX 17 non utilisé | MAX485 existant de l'eSmart3. RJ45 « RS485 » du JK : 1 = B, 2 = A, 3 = GND. DIP du JK = **0x00 (maître)** |
 | PZEM-017 | UART2 Modbus RTU, 9600 8N2 | **RX 13 / TX 14 / DE-RE 18** | Nouveau MAX485 (ou module auto-direction : retirer `flow_control_pin`). Alimenter le PZEM en **5 V** par son connecteur com. Shunt sur le **négatif panneaux**, avant le régulateur |
 | 2 PZEM-004T v3 (EDH, générateur) | UART Modbus, 9600 8N1 | **RX 19 / TX 23** | Voir « Arrivées AC » |
-| ADS1115 | I2C 0x48 | SDA 21 / SCL 22 | ADC1 = A0-A1, ADC2 = A2-A3 |
+| ADS1115 | I2C 0x48 | SDA 21 / SCL 22 | ADC1 = A0-A1 = shunt 1 **PowMr** (PV2), ADC2 = A2-A3 = shunt 2 **DC OUT** |
 | JBD BMS | BLE | — | MAC `jbd_bms_mac_address` |
 | JK BMS (paramétrage) | BLE | — | MAC `jk_bms_mac_address` |
 | 4 relais (actifs bas) | GPIO | 25, 26, 27, 32 | |
@@ -51,7 +51,41 @@ série), appuyer sur « EDH Programmer adresse », le débrancher, puis faire l'
 « Générateur AC Programmer adresse ». Couper le courant avant chaque branchement.
 
 Un PZEM sans secteur ne répond pas : « Présent » s'éteint et les mesures passent à 0.
-La détection indirecte du générateur (Auto-Frigo) n'est pas modifiée.
+
+### Générateur sur « Entrée 2 »
+
+Une alimentation AC-DC **isolée de 5 V**, branchée sur le générateur, donne sa présence.
+GPIO34 ne supporte que **3,3 V** : il faut deux résistances.
+
+| De | Vers |
+|---|---|
+| + 5 V de l'alimentation | résistance 10 kΩ, puis GPIO34 |
+| GPIO34 | résistance 15 kΩ, puis GND du HEM |
+| − de l'alimentation | GND du HEM |
+
+Mesurer **3,0 V** au point commun des résistances avant de le relier à GPIO34, puis activer
+« Générateur via Entrée 2 ». La détection indirecte reste en secours.
+
+## Affectation des capteurs (v1.6.0)
+
+| Capteur | Mesure |
+|---|---|
+| PZEM-017 | PV1 (panneaux) |
+| ADC1 / shunt 1 | PowMr (PV2) |
+| ADC2 / shunt 2 | DC OUT (circuit DC de la maison) |
+| SEM-Meter `main_1` | sortie AC de l'onduleur |
+| SEM-Meter `main_2` | générateur (pince seule, fil rouge au neutre) |
+| PZEM-004T v3 n° 1 / n° 2 | EDH / générateur |
+| *à venir : autre ADC et shunt* | entrée/sortie batterie de l'onduleur |
+
+En attendant ce dernier shunt, « Onduleur Puissance » = PV2 − Circuit DC − JK :
+mêmes entités et même signe qu'avant, la détection du générateur continue.
+**Déplacer le shunt 2 sur DC OUT et flasher la v1.6.0 vont ensemble** : avec
+l'un sans l'autre, « Circuit DC », « Maison » et le générateur sont faux. Puis
+refaire « ADC2 Calib. Zéro », DC OUT coupé.
+
+« Maison AC via SEM-Meter » (désactivé par défaut) remplace l'estimation de la
+sortie AC par `sensor.sem1_main_1_w`, avec retour à l'estimation s'il disparaît.
 
 ## JK BMS : écoute RS485 + paramétrage Bluetooth
 
@@ -98,7 +132,7 @@ l'énergie PV repose uniquement sur la NVS locale.
 Tableau de bord Énergie : production solaire = **« PV Énergie totale »** ;
 batterie = **« JK Énergie chargée » / « JK Énergie déchargée »**.
 
-### Générateur (détection indirecte, sans capteur)
+### Générateur (détection indirecte, en secours de « Entrée 2 »)
 
 Le générateur alimente l'entrée AC de l'onduleur, qui bascule la maison
 dessus et charge la batterie avec le reste. **« Générateur En marche »**
@@ -115,8 +149,8 @@ Il repasse à OFF quand l'excédent tombe sous la moitié du seuil pendant
 - **« Générateur Puissance charge » / « Énergie charge »** = injection − PV1 ×
   rendement (part DC fournie par le générateur, hors consommation AC de la
   maison qu'il alimente directement) ;
-- « Maison AC Puissance » garde sa dernière valeur valide (la sortie AC
-  n'est plus calculable) ;
+- « Maison AC Puissance » suit le SEM-Meter si « Maison AC via SEM-Meter » est
+  activé ; sinon elle garde sa dernière valeur valide (non calculable) ;
 - « JK Temps restant estimé » donne le temps de charge et « JK Heure fin
   estimée » ajoute « (générateur) ».
 

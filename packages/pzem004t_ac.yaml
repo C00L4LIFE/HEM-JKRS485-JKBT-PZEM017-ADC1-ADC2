@@ -10,7 +10,7 @@
 # ADRESSES : les 2 modules sortent d'usine avec la même. Brancher UN SEUL PZEM
 # (secteur + série), appuyer sur "... Programmer adresse", puis faire l'autre.
 #
-# La détection indirecte du générateur (energy.yaml) ne change pas.
+# Mesures seulement : la détection du générateur (energy.yaml) ne s'en sert pas.
 # =============================================================================
 
 substitutions:
@@ -35,6 +35,17 @@ uart:
 modbus:
   - id: modbus_pzem_ac
     uart_id: uart_pzem_ac
+
+# Alimentation AC-DC branchée sur le générateur et reliée à "Entrée 2". Désactivé par
+# défaut : GPIO34 n'a pas de résistance interne, rien de branché = état au hasard.
+switch:
+  - platform: template
+    name: "Générateur via Entrée 2"
+    id: use_gen_input
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    icon: "mdi:engine-outline"
 
 packages:
   pzem_edh: !include

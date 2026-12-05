@@ -1,7 +1,7 @@
 # =============================================================================
 # Capteurs dérivés - référence batterie = JK BMS (RS485)
 #   - puissance JK lissée (table circulaire, fenêtre/intervalle réglables)
-#   - maison = sortie AC onduleur (estimée) + circuit DC (bilan du bus DC)
+#   - maison = sortie AC onduleur (SEM-Meter ou estimée) + circuit DC (ADC2)
 #   - énergies JK chargée/déchargée cumulées (Wh, tableau de bord Énergie HA)
 #   - énergie restante / nominale JK (Wh)
 #   - temps restant estimé (min) + heure estimée de fin de charge / décharge,
@@ -11,12 +11,12 @@
 #     -> 360 min ; à 06:39 -> "Déchargée vers 12:39". En CHARGE aucune
 #     compensation : (nominale - restante) / puissance de charge.
 #   - énergies JBD chargée/déchargée (inchangées, le JBD reste en BLE)
-#   - générateur (sans capteur) détecté indirectement : il alimente l'entrée
+#   - générateur vu par "Entrée 2" (si activée) ou détecté indirectement : il alimente l'entrée
 #     AC de l'onduleur, qui charge la batterie. Il tourne quand l'onduleur
 #     injecte dans le bus DC PLUS que ce que PV1 produit (impossible avec le
 #     seul MPPT) et que le JK charge. Pendant ce temps la sortie AC n'est
-#     plus calculable (le générateur alimente la maison directement) :
-#     "Maison AC" garde sa dernière valeur valide.
+#     plus calculable (le générateur alimente la maison directement) : sans
+#     le SEM-Meter, "Maison AC" garde sa dernière valeur valide.
 #
 # Aucune autre mesure de tension batterie n'est utilisée que jk_voltage.
 # =============================================================================
@@ -43,7 +43,51 @@ globals:
     type: float
     initial_value: '0'
 
+# Maison AC : mesure du SEM-Meter plutôt que l'estimation. À activer une fois le
+# compteur comparé à une pince de référence.
+switch:
+  - platform: template
+    name: "Maison AC via SEM-Meter"
+    id: use_sem_ac
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    icon: "mdi:meter-electric-outline"
+
+# Appelé par "ADC2 Courant" (packages/ads1115_adc.yaml) à chaque mesure.
+# DC OUT ne fait que consommer : le sens du shunt est sans importance.
+script:
+  - id: dc_out_on_current
+    mode: queued
+    max_runs: 3
+    parameters:
+      i: float
+    then:
+      - lambda: |-
+          float a = fabsf(i);
+          float th = id(dc_out_deadband).state;
+          if (isnan(th)) th = 0.1f;
+          if (a < th) a = 0;                              // zone morte
+          id(dc_load_current).publish_state(a);
+          float v = id(jk_voltage).state;
+          if (isnan(v)) return;
+          id(dc_load_power).publish_state(v * a);
+
 number:
+  # Zone morte du shunt 2 (bruit ADC) : sous ce courant, DC OUT = 0
+  - platform: template
+    name: "Circuit DC Zone morte"
+    id: dc_out_deadband
+    unit_of_measurement: A
+    min_value: 0
+    max_value: 5
+    step: 0.01
+    initial_value: 0.1
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+    icon: "mdi:weather-night"
   # Réserve non utilisée en décharge (% de la capacité nominale)
   - platform: template
     name: "JK Réserve décharge"
@@ -75,7 +119,7 @@ number:
     mode: box
     icon: "mdi:timer-minus-outline"
   # Générateur : excédent minimal "injection onduleur - PV1" (W) pour le
-  # considérer en marche. Absorbe le bruit d'ADC2 et l'écart du PZEM.
+  # considérer en marche. Absorbe le bruit du bilan DC et l'écart du PZEM.
   - platform: template
     name: "Générateur Seuil détection"
     id: gen_detect_threshold
@@ -165,9 +209,15 @@ sensor:
       return sum / n;
 
   # --- Consommation maison = sortie AC de l'onduleur + circuit DC ---------
-  # Circuit DC (bilan du bus DC) : ce qui entre dans le bus (PV2 PowerMr +
-  # injection de l'onduleur) moins ce qui en sort (tirage de l'onduleur +
-  # charge de la batterie JK).
+  # Circuit DC (DC OUT) : mesuré par le shunt 2 = ADC2 (voir dc_out_on_current)
+  - platform: template
+    name: "Circuit DC Courant"
+    id: dc_load_current
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    icon: "mdi:current-dc"
   - platform: template
     name: "Circuit DC Puissance"
     id: dc_load_power
@@ -175,26 +225,20 @@ sensor:
     device_class: power
     state_class: measurement
     accuracy_decimals: 0
-    update_interval: 5s
     icon: "mdi:current-dc"
-    lambda: |-
-      // Bilan du bus DC : entrées (PV2 + injection onduleur) - sorties
-      // (tirage onduleur + charge batterie). "Onduleur Puissance" est signée
-      // (+ = tiré, - = injecté), "JK Puissance" aussi (+ = charge).
-      float pv2 = id(pv2_power_production).state;
-      float inv = id(inv_power).state;
-      float bat = id(jk_power).state;
-      if (isnan(bat) || isnan(inv)) return {};
-      if (isnan(pv2)) pv2 = 0;
-      float p = pv2 - inv - bat;
-      return p < 0 ? 0 : p;
-    # Lissage 1 min : les 3 mesures (ADC1, ADC2, JK) ne sont pas synchrones
-    filters:
-      - sliding_window_moving_average:
-          window_size: 12
-          send_every: 1
 
-  # Sortie AC estimée de l'onduleur : (PV1 + ce qu'il tire du bus DC - ce
+  # Sortie AC de l'onduleur mesurée par le SEM-Meter (main_1), lue dans HA.
+  # Sans nouvelle valeur pendant 5 min (compteur ou HA absent) : inconnue, et
+  # "Maison AC Puissance" revient à l'estimation.
+  - platform: homeassistant
+    id: sem_ac_power
+    entity_id: sensor.sem1_main_1_w
+    internal: true
+    filters:
+      - timeout: 300s
+
+  # Sortie AC de l'onduleur : mesure du SEM-Meter si "Maison AC via SEM-Meter"
+  # est actif, sinon estimation (PV1 + ce qu'il tire du bus DC - ce
   # qu'il y injecte) x rendement. "Onduleur Puissance" est signée (+ tiré).
   - platform: template
     name: "Maison AC Puissance"
@@ -206,6 +250,11 @@ sensor:
     update_interval: 5s
     icon: "mdi:power-socket"
     lambda: |-
+      float sem = id(sem_ac_power).state;
+      if (id(use_sem_ac).state && !isnan(sem)) {
+        id(house_ac_last_valid) = sem;
+        return sem;
+      }
       float inv = id(inv_power).state;
       if (isnan(inv)) return {};
       float pv = id(pv_power).state;
@@ -496,19 +545,21 @@ text_sensor:
       return {std::string(m > 0 ? "Déchargée vers " : "Chargée vers ") + hm};
 
 binary_sensor:
-  # Générateur en marche (détection indirecte, pas de capteur) :
+  # Générateur en marche : "Entrée 2" si "Générateur via Entrée 2" est actif,
+  # sinon (ou en secours) détection indirecte :
   #   - "Onduleur Puissance injectée" > "PV Puissance" + seuil : l'onduleur
   #     injecte plus que son MPPT ne peut fournir, le reste vient de l'AC ;
   #   - "JK Puissance" > 0 : la batterie charge (l'onduleur bascule la
   #     maison sur le générateur et charge avec le reste).
   # Arrêt (hystérésis) : excédent < seuil / 2. Confirmations 30 s / 60 s
-  # (ADC2 bruité, mesures non synchrones).
+  # (injection calculée, mesures non synchrones).
   - platform: template
     name: "Générateur En marche"
     id: generator_running
     device_class: running
     icon: "mdi:engine"
     lambda: |-
+      if (id(use_gen_input).state && id(input_2).state) return true;
       float inj = id(inv_power_in).state;
       float bat = id(jk_power).state;
       if (isnan(inj) || isnan(bat)) return false;

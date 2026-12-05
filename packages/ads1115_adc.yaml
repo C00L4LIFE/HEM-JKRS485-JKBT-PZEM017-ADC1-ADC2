@@ -1,8 +1,8 @@
 # =============================================================================
 # ADS1115 - 2 voies différentielles génériques ADC1 (A0-A1) et ADC2 (A2-A3)
 #
-# ADC1 = shunt 1, régulateur PV2 PowerMr 60A (packages/pv2_powermr.yaml).
-# ADC2 = shunt 2, onduleur hybride, bidirectionnel (packages/onduleur_adc2.yaml).
+# ADC1 = shunt 1, régulateur PV2 PowMr 60A (packages/pv2_powermr.yaml).
+# ADC2 = shunt 2, DC OUT = circuit DC de la maison (packages/energy.yaml).
 # Les deux voies sont calibrables depuis HA / le serveur web :
 #
 #   courant = sens x (tension_mesurée / mV_nominal x A_nominal) x gain/100 + offset
@@ -15,7 +15,7 @@
 #     recalculé d'après une pince ampèremétrique.
 #   - interrupteur "ADCx Inverser sens" : remplace l'ancien multiply négatif.
 #
-# Aucune puissance / énergie n'est calculée ici (voir pv2_powermr.yaml et onduleur_adc2.yaml). Gain ADS ±0.512 V (≈ 680 A équivalent sur 75 mV).
+# Aucune puissance / énergie n'est calculée ici (voir pv2_powermr.yaml et energy.yaml). Gain ADS ±0.512 V (≈ 680 A équivalent sur 75 mV).
 # Adresse 0x48 (ADDR à GND) ; le scan I2C au boot confirme l'adresse.
 # =============================================================================
 
@@ -281,9 +281,8 @@ sensor:
     id: adc2_raw
     unit_of_measurement: mV
     accuracy_decimals: 3
-    # Shunt 2 = câble DC de l'onduleur : son courant porte une forte ondulation
-    # à 2x la fréquence AC (120 Hz). Une mesure par seconde tombe au hasard sur
-    # cette ondulation (écarts de +-300 W observés). On échantillonne donc vite,
+    # Le bus DC porte une ondulation à 2x la fréquence AC (120 Hz, onduleur).
+    # Une mesure par seconde tomberait au hasard sur cette ondulation. On échantillonne donc vite,
     # à une période NON multiple de 8.33 ms (97 ms) pour ne pas se caler sur la
     # phase, et on moyenne ~40 mesures (~4 s) ; une valeur publiée par ~1 s.
     update_interval: 97ms
@@ -303,8 +302,8 @@ sensor:
             id(adc2_uncal).publish_state(i);
             float ic = i * id(adc2_gain).state / 100.0f + id(adc2_offset).state;
             id(adc2_current).publish_state(ic);
-            // ADC2 = shunt 2, onduleur hybride (bidirectionnel) : packages/onduleur_adc2.yaml
-            id(inv_on_current).execute(ic);
+            // ADC2 = shunt 2, DC OUT : packages/energy.yaml
+            id(dc_out_on_current).execute(ic);
   # Courant avant gain/offset (base des boutons de calibration)
   - platform: template
     id: adc2_uncal
