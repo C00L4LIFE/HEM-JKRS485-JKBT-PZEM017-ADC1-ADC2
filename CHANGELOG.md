@@ -9,6 +9,11 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+## [1.6.2] - 2026-12-04
+
+### Corrigé
+- PV1 affiche 0 au lieu de « Inconnu » quand le HEM redémarre la nuit (PZEM-017 éteint).
+
 ## [1.6.1] - 2026-12-04
 
 ### Modifié

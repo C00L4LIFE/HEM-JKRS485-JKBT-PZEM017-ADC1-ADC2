@@ -435,10 +435,11 @@ interval:
   - interval: 10s
     then:
       - lambda: |-
-          if (!id(pzem_online).state && !isnan(id(pv_power).state) && id(pv_power).state != 0) {
-            id(pv_power).publish_state(0);
-            id(pv_current).publish_state(0);
-          }
+          // 30 s de délai au boot ; NaN != 0, donc un boot de nuit donne aussi 0
+          if (id(pzem_online).state || millis() < 30000) return;
+          if (id(pv_power).state != 0) id(pv_power).publish_state(0);
+          if (id(pv_current).state != 0) id(pv_current).publish_state(0);
+          if (id(pv_voltage).state != 0) id(pv_voltage).publish_state(0);
   - interval: 30s
     then:
       - lambda: |-
