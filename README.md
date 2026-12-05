@@ -84,7 +84,7 @@ mêmes entités et même signe qu'avant, la détection du générateur continue.
 l'un sans l'autre, « Circuit DC », « Maison » et le générateur sont faux. Puis
 refaire « ADC2 Calib. Zéro », DC OUT coupé.
 
-« Maison AC via SEM-Meter » (désactivé par défaut) remplace l'estimation de la
+« Maison AC via SEM-Meter » (activé par défaut) remplace l'estimation de la
 sortie AC par `sensor.sem1_main_1_w`, avec retour à l'estimation s'il disparaît.
 
 ## JK BMS : écoute RS485 + paramétrage Bluetooth

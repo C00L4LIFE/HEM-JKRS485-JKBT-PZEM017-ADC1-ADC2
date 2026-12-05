@@ -9,6 +9,14 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+## [1.6.1] - 2026-12-04
+
+### Modifié
+- « Maison AC Puissance » = Phase A du SEM-Meter par défaut.
+
+### Corrigé
+- Une Phase A stable plus de 5 min (0 W) n'est plus prise pour une absence du compteur.
+
 ## [1.6.0] - 2026-12-04
 
 ### Ajouté

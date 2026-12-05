@@ -43,14 +43,13 @@ globals:
     type: float
     initial_value: '0'
 
-# Maison AC : mesure du SEM-Meter plutôt que l'estimation. À activer une fois le
-# compteur comparé à une pince de référence.
+# Maison AC = "Phase A Inverter Out" du SEM-Meter. Désactivé : sortie AC estimée.
 switch:
   - platform: template
     name: "Maison AC via SEM-Meter"
     id: use_sem_ac
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: RESTORE_DEFAULT_ON
     entity_category: config
     icon: "mdi:meter-electric-outline"
 
@@ -228,14 +227,11 @@ sensor:
     icon: "mdi:current-dc"
 
   # Sortie AC de l'onduleur mesurée par le SEM-Meter (main_1), lue dans HA.
-  # Sans nouvelle valeur pendant 5 min (compteur ou HA absent) : inconnue, et
-  # "Maison AC Puissance" revient à l'estimation.
+  # Compteur absent = valeur inconnue : "Maison AC Puissance" revient à l'estimation.
   - platform: homeassistant
     id: sem_ac_power
     entity_id: sensor.sem1_main_1_w
     internal: true
-    filters:
-      - timeout: 300s
 
   # Sortie AC de l'onduleur : mesure du SEM-Meter si "Maison AC via SEM-Meter"
   # est actif, sinon estimation (PV1 + ce qu'il tire du bus DC - ce
@@ -251,7 +247,8 @@ sensor:
     icon: "mdi:power-socket"
     lambda: |-
       float sem = id(sem_ac_power).state;
-      if (id(use_sem_ac).state && !isnan(sem)) {
+      // Sans Home Assistant, la dernière valeur reçue serait figée
+      if (id(use_sem_ac).state && !isnan(sem) && api::global_api_server->is_connected()) {
         id(house_ac_last_valid) = sem;
         return sem;
       }
