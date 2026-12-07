@@ -9,9 +9,16 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+## [1.6.3] - 2026-12-06
+
 ### Ajouté
 - « Batterie Température 3 » (JBD) : sonde MOS sur les cartes qui en ont une ;
   reste « Inconnu » si le BMS n'annonce que 2 sondes.
+
+### Corrigé
+- Automatisations HA « Batterie estimation » : initialisation à 00:15, après la
+  bascule de jour d'Helios (la prévision portait sur hier + aujourd'hui), et
+  plus de recalage à 23:59:50 qui écrasait l'initialisation.
 
 ## [1.6.2] - 2026-12-04
 
