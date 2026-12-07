@@ -15,7 +15,10 @@ description: >-
   Dès que la production du jour dépasse la prévision (valeur relue à chaque heure, donc
   une révision Helios à la hausse doit être atteinte) : recalage sur l'état réel =
   énergie restante JK + PV restant prévu aujourd'hui - conso moyenne au prorata des
-  heures restantes (peut monter ou baisser). Le passage de 23:59:50 ne fait jamais de
+  heures restantes (peut monter ou baisser). Recalage aussi dès que la production du
+  jour est terminée (PV restant prévu = 0) : le manque par rapport à
+  pv_estimation_helios est alors définitif et l'estimation suit la batterie réelle
+  jusqu'à minuit. Le passage de 23:59:50 ne fait jamais de
   recalage (h_rest = 0 n'a pas de sens) ; l'initialisation de 00:15 repart sur la
   nouvelle journée.
 triggers:
@@ -29,6 +32,9 @@ actions:
         {{ states('sensor.energy_hem_jk_pv1_energie_jour') | float(0)
            + states('sensor.energy_hem_jk_pv2_energie_jour') | float(0) }}
       prev_jour: "{{ states('sensor.pv_estimation_helios') | float(0) * 1000 }}"
+      pv_rest_jour: >-
+        {{ (states('sensor.energy_helios_forecast_pv1_energy_today_remaining') | float(0)
+           + states('sensor.energy_helios_forecast_pv2_energy_today_remaining') | float(0)) * 1000 }}
       prod_heure: >-
         {{ states('sensor.energy_hem_jk_pv1_energie_heure') | float(0)
            + states('sensor.energy_hem_jk_pv2_energie_heure') | float(0) }}
@@ -57,11 +63,15 @@ actions:
         data:
           value: "{{ stock_net | float(0) | round(0) }}"
   - choose:
-      # Production du jour > prévision : recalage horaire sur l'état réel.
+      # Production du jour > prévision, ou production du jour terminée (plus de PV
+      # prévu aujourd'hui) : recalage horaire sur l'état réel.
       # Jamais à 23:59:50 : il écraserait l'estimation par la seule énergie restante.
       - conditions:
           - condition: template
-            value_template: "{{ now().hour != 23 and prev_jour | float(0) > 0 and prod_jour | float(0) > prev_jour | float(0) }}"
+            value_template: >-
+              {{ now().hour != 23
+                 and ((prev_jour | float(0) > 0 and prod_jour | float(0) > prev_jour | float(0))
+                      or (prod_jour | float(0) > 0 and pv_rest_jour | float(0) <= 0)) }}
         sequence:
           - action: input_number.set_value
             target:
