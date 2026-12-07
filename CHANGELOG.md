@@ -9,6 +9,10 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+### Ajouté
+- « Batterie Température 3 » (JBD) : sonde MOS sur les cartes qui en ont une ;
+  reste « Inconnu » si le BMS n'annonce que 2 sondes.
+
 ## [1.6.2] - 2026-12-04
 
 ### Corrigé

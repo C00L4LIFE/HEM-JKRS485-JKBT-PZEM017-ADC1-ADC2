@@ -131,6 +131,12 @@ sensor:
     temperature_2:
       name: "Batterie Température 2"
       id: jbd_temp_2
+    # Sonde 3 = MOS sur les cartes JBD qui en ont une. Le composant ne publie
+    # temperature_1..N que selon le nombre de sondes annoncé par le BMS
+    # (octet 22 de la trame 0x03) : avec 2 sondes, elle reste « Inconnu ».
+    temperature_3:
+      name: "Batterie Température 3"
+      id: jbd_temp_3
     cell_voltage_1:
       name: "Batterie Cellule 1"
     cell_voltage_2:
