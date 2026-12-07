@@ -1,0 +1,24 @@
+id: batterie_estimation_init_minuit
+alias: Batterie estimation - initialisation minuit
+description: >-
+  Estimation batterie au prochain minuit : restante + sensor.pv_estimation_helios -
+  conso moyenne maison au prorata des heures restantes. Lancée à 00:15, après la
+  bascule de jour d'Helios (~00:07), pour que pv_estimation_helios porte bien sur
+  aujourd'hui + demain et que l'ajustement horaire de 23:59:50 ne l'écrase pas.
+triggers:
+  - trigger: time
+    at: "00:15:00"
+conditions: []
+actions:
+  - action: input_number.set_value
+    target:
+      entity_id: input_number.batterie_estimation_minuit
+    data:
+      value: >-
+        {% set rest = states('sensor.energy_hem_jk_jk_energie_restante') | float(0) %}
+        {% set nom = states('sensor.energy_hem_jk_jk_energie_nominale') | float(14336) %}
+        {% set pv = states('sensor.pv_estimation_helios') | float(0) * 1000 %}
+        {% set h_rest = 24 - (now().hour + now().minute / 60) %}
+        {% set conso = states('input_number.conso_moyenne_maison') | float(6835) * h_rest / 24 %}
+        {{ [0, [rest + pv - conso, nom] | min] | max | round(0) }}
+mode: single
