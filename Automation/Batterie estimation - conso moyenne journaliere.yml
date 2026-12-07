@@ -1,0 +1,75 @@
+# Helpers requis (créés dans HA le 2026-12-06) :
+#   input_number.conso_stock_net_minuit   (Wh, box, -9999999..9999999) : stock net JK au minuit précédent
+#   input_number.conso_generateur_minuit  (Wh, box, 0..99999999)       : compteur générateur au minuit précédent
+#   input_text.conso_jours_historique     (max 255)                    : 7 dernières consos, "8176;7253;..."
+id: batterie_conso_moyenne_journaliere
+alias: Batterie estimation - conso moyenne journalière
+description: >-
+  Chaque soir à 23:59:40, mesure la consommation réelle du jour côté batterie :
+  PV1 + PV2 + générateur + (stock net JK à minuit précédent − stock net actuel),
+  stock net = énergie chargée − déchargée. Pertes onduleur et batterie comprises.
+  Garde les 7 derniers jours dans input_text.conso_jours_historique et met
+  input_number.conso_moyenne_maison à leur moyenne. Un jour hors 1–30 kWh
+  (compteur remis à zéro, capteur absent) est ignoré.
+triggers:
+  - trigger: time
+    at: "23:59:40"
+conditions: []
+actions:
+  - variables:
+      stock_ok: >-
+        {{ has_value('sensor.energy_hem_jk_jk_energie_chargee')
+           and has_value('sensor.energy_hem_jk_jk_energie_dechargee') }}
+      stock_net: >-
+        {{ states('sensor.energy_hem_jk_jk_energie_chargee') | float(0)
+           - states('sensor.energy_hem_jk_jk_energie_dechargee') | float(0) }}
+      stock_ref: "{{ states('input_number.conso_stock_net_minuit') | float(0) }}"
+      gen_ok: "{{ has_value('sensor.sem1_main_2_wh') }}"
+      gen: "{{ states('sensor.sem1_main_2_wh') | float(0) }}"
+      gen_ref: "{{ states('input_number.conso_generateur_minuit') | float(0) }}"
+      conso_jour: >-
+        {% set g = (gen | float(0) - gen_ref | float(0))
+                   if gen_ok and gen | float(0) >= gen_ref | float(0) else 0 %}
+        {{ (states('sensor.energy_hem_jk_pv1_energie_jour') | float(0)
+            + states('sensor.energy_hem_jk_pv2_energie_jour') | float(0)
+            + g - (stock_net | float(0) - stock_ref | float(0))) | round(0) }}
+      historique: >-
+        {% set h = states('input_text.conso_jours_historique').split(';')
+                   | select('match', '^[0-9]+$') | map('int') | list %}
+        {{ (h + [conso_jour | int(0)])[-7:] | join(';') }}
+  - if:
+      - condition: template
+        value_template: "{{ stock_ok and 1000 <= conso_jour | float(0) <= 30000 }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.conso_jours_historique
+        data:
+          value: "{{ historique }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.conso_moyenne_maison
+        data:
+          value: >-
+            {% set h = historique.split(';') | map('int') | list %}
+            {{ (h | sum / h | count) | round(0) }}
+  # Références pour le jour suivant.
+  - if:
+      - condition: template
+        value_template: "{{ stock_ok }}"
+    then:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.conso_stock_net_minuit
+        data:
+          value: "{{ stock_net | float(0) | round(0) }}"
+  - if:
+      - condition: template
+        value_template: "{{ gen_ok }}"
+    then:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.conso_generateur_minuit
+        data:
+          value: "{{ gen | float(0) | round(0) }}"
+mode: single
