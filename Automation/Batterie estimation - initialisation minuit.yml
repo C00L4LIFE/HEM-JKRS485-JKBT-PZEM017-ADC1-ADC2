@@ -21,4 +21,25 @@ actions:
         {% set h_rest = 24 - (now().hour + now().minute / 60) %}
         {% set conso = states('input_number.conso_moyenne_maison') | float(6835) * h_rest / 24 %}
         {{ [0, [rest + pv - conso, nom] | min] | max | round(0) }}
+  # Références du recalibrage JK (voir l'ajustement horaire) : l'estimation
+  # repart de la restante actuelle, un saut antérieur ne doit plus compter.
+  - if:
+      - condition: template
+        value_template: >-
+          {{ has_value('sensor.energy_hem_jk_jk_energie_restante')
+             and has_value('sensor.energy_hem_jk_jk_energie_chargee')
+             and has_value('sensor.energy_hem_jk_jk_energie_dechargee') }}
+    then:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.batterie_restante_ref
+        data:
+          value: "{{ states('sensor.energy_hem_jk_jk_energie_restante') | float(0) | round(0) }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.batterie_stock_ref
+        data:
+          value: >-
+            {{ (states('sensor.energy_hem_jk_jk_energie_chargee') | float(0)
+                - states('sensor.energy_hem_jk_jk_energie_dechargee') | float(0)) | round(0) }}
 mode: single

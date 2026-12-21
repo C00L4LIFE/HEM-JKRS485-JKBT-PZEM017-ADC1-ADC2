@@ -2,6 +2,10 @@
 #   input_number.batterie_stock_net_heure_precedente
 #     min: -9999999, max: 9999999, step: 1, unité: Wh, mode: box
 #   Mémorise le stock net JK (chargée - déchargée) au passage précédent.
+#   input_number.batterie_restante_ref et input_number.batterie_stock_ref
+#     (mêmes réglages) : énergie restante JK et stock net JK au même instant
+#     (dernier passage horaire ou initialisation de 00:15), pour détecter
+#     les recalibrages de capacité du JK.
 id: batterie_estimation_ajust_horaire
 alias: Batterie estimation - ajustement horaire PV
 description: >-
@@ -18,7 +22,11 @@ description: >-
   heures restantes (peut monter ou baisser). Recalage aussi dès que la production du
   jour est terminée (PV restant prévu = 0) : le manque par rapport à
   pv_estimation_helios est alors définitif et l'estimation suit la batterie réelle
-  jusqu'à minuit. Le passage de 23:59:50 ne fait jamais de
+  jusqu'à minuit. Recalibrage du JK (SoC remise à 0 % à la coupure en
+  tension basse, ou à 100 % en fin de charge) : l'énergie restante saute
+  sans que l'énergie chargée / déchargée ne bouge. L'écart (Δ restante -
+  Δ stock net) depuis le passage précédent, s'il dépasse 300 Wh, est reporté
+  tel quel sur l'estimation. Le passage de 23:59:50 ne fait jamais de
   recalage (h_rest = 0 n'a pas de sens) ; l'initialisation de 00:15 repart sur la
   nouvelle journée.
 triggers:
@@ -52,6 +60,20 @@ actions:
               and (stock_net | float(0) - stock_prec | float(0)) | abs <= 10000 %}
           {{ [0, prod_heure | float(0) - (stock_net | float(0) - stock_prec | float(0))] | max | round(0) }}
         {% else %}-1{% endif %}
+      rest_ok: "{{ stock_ok and has_value('sensor.energy_hem_jk_jk_energie_restante') }}"
+      rest: "{{ states('sensor.energy_hem_jk_jk_energie_restante') | float(0) }}"
+      # Recalibrage JK depuis le passage précédent : variation de l'énergie
+      # restante non expliquée par le stock net (Wh). 0 sous 300 Wh (écart
+      # normal entre la base 3,2 V/cellule et la tension réelle), si une
+      # référence manque ou si le stock net a été remis à zéro.
+      recal_jk: >-
+        {% set r0 = states('input_number.batterie_restante_ref') | float(none) %}
+        {% set s0 = states('input_number.batterie_stock_ref') | float(none) %}
+        {% if rest_ok and r0 is not none and s0 is not none
+              and (stock_net | float(0) - s0) | abs <= 20000 %}
+          {% set d = (rest | float(0) - r0) - (stock_net | float(0) - s0) %}
+          {{ (d if d | abs > 300 else 0) | round(0) }}
+        {% else %}0{% endif %}
   # Mémorise le stock net pour l'heure suivante.
   - if:
       - condition: template
@@ -60,6 +82,22 @@ actions:
       - action: input_number.set_value
         target:
           entity_id: input_number.batterie_stock_net_heure_precedente
+        data:
+          value: "{{ stock_net | float(0) | round(0) }}"
+  # Références du recalibrage JK (restante et stock net au même instant).
+  # JK absent : on garde les anciennes, le saut sera vu à son retour.
+  - if:
+      - condition: template
+        value_template: "{{ rest_ok }}"
+    then:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.batterie_restante_ref
+        data:
+          value: "{{ rest | float(0) | round(0) }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.batterie_stock_ref
         data:
           value: "{{ stock_net | float(0) | round(0) }}"
   - choose:
@@ -100,7 +138,8 @@ actions:
             {% if conso_heure | float(-1) < 0 %}0{% else %}
             {{ (conso_heure | float(0) - states('input_number.conso_moyenne_maison') | float(6835) / 24) | round(0) }}
             {% endif %}
-          baisse: "{{ manque_prod | float(0) + ecart_conso | float(0) }}"
+          # Un recalibrage à la baisse (recal_jk < 0) augmente la baisse
+          baisse: "{{ manque_prod | float(0) + ecart_conso | float(0) - recal_jk | float(0) }}"
       - condition: template
         value_template: "{{ baisse | float(0) != 0 }}"
       - action: input_number.set_value
