@@ -9,7 +9,12 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+## [1.7.0] - 2026-12-21
+
 ### Ajouté
+- Automatisation HA « conso moyenne maison » (23:59:40) : consommation réelle
+  du jour mesurée côté batterie (PV1 + PV2 + générateur + Δ stock JK), moyenne
+  glissante sur 7 jours dans `input_number.conso_moyenne_maison`.
 - « Onduleur AC coupée (Low State) » : suit la coupure de la sortie AC quand la
   batterie est faible. Passe à « on » à « Onduleur Coupure SoC » (20 % par
   défaut) et à « off » à « Onduleur Reprise SoC » (30 % par défaut), d'après
@@ -24,6 +29,8 @@ taguée `vX.Y.Z` dans git.
 - Un léger négatif (bruit) donne 0 au lieu de maintenir la dernière valeur
   positive, ce qui gonflait la moyenne ; la valeur n'est maintenue qu'au-delà
   de la moitié du « Générateur Seuil détection ».
+- Automatisations HA « Batterie estimation » : recalage sur la batterie réelle
+  dès que Helios ne prévoit plus de production pour la journée.
 
 ## [1.6.3] - 2026-12-06
 
