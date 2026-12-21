@@ -51,6 +51,64 @@ number:
     entity_category: config
     mode: box
     icon: "mdi:percent"
+  # Low State : l'onduleur coupe sa sortie AC quand la batterie descend à
+  # "Coupure SoC" et ne la rétablit qu'à "Reprise SoC" (SoC du JK, 30 % par
+  # défaut). Le MPPT continue de charger pendant ce temps.
+  - platform: template
+    name: "Onduleur Coupure SoC"
+    id: inv_low_soc_cut
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 20
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+    icon: "mdi:battery-alert-variant-outline"
+  - platform: template
+    name: "Onduleur Reprise SoC"
+    id: inv_low_soc_resume
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    mode: box
+    icon: "mdi:battery-arrow-up-outline"
+
+# Sortie AC coupée (Low State) : mise à jour automatique depuis "JK SoC",
+# modifiable à la main (ex. coupure à une SoC différente de la consigne).
+# Restaurée au redémarrage : entre les deux seuils l'état ne change pas.
+switch:
+  - platform: template
+    name: "Onduleur AC coupée (Low State)"
+    id: inv_ac_off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    icon: "mdi:power-plug-off-outline"
+
+# Hystérésis sur la SoC du JK, lue telle que le JK la publie : un recalcul
+# de SoC par le BMS (saut à la hausse ou à la baisse) est pris en compte au
+# cycle suivant, sans attendre que la SoC « passe » par le seuil.
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          float soc = id(jk_soc).state;
+          if (isnan(soc)) return;
+          float cut = id(inv_low_soc_cut).state;
+          float resume = id(inv_low_soc_resume).state;
+          if (isnan(cut)) cut = 20;
+          if (isnan(resume)) resume = 30;
+          if (resume <= cut) resume = cut + 1;          // évite d'osciller
+          bool off = id(inv_ac_off).state;
+          if (!off && soc <= cut) id(inv_ac_off).turn_on();
+          else if (off && soc >= resume) id(inv_ac_off).turn_off();
 
 sensor:
   # Bilan du bus DC, lissé 30 s : ADC1, ADC2 et JK ne sont pas synchrones

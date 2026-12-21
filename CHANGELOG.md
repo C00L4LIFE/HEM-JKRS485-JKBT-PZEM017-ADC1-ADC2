@@ -9,6 +9,22 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+### Ajouté
+- « Onduleur AC coupée (Low State) » : suit la coupure de la sortie AC quand la
+  batterie est faible. Passe à « on » à « Onduleur Coupure SoC » (20 % par
+  défaut) et à « off » à « Onduleur Reprise SoC » (30 % par défaut), d'après
+  la SoC du JK telle qu'il la publie (un recalcul de SoC par le BMS est pris en
+  compte au cycle suivant). Modifiable à la main.
+
+### Corrigé
+- « Maison AC Puissance » estimée (sans SEM-Meter) : 0 W quand la sortie AC est
+  coupée (Low State) au lieu de compter la perte du MPPT comme consommation.
+- PV1 lissé sur la même fenêtre de 30 s que le bilan onduleur : plus de faux
+  écart quand la production varie.
+- Un léger négatif (bruit) donne 0 au lieu de maintenir la dernière valeur
+  positive, ce qui gonflait la moyenne ; la valeur n'est maintenue qu'au-delà
+  de la moitié du « Générateur Seuil détection ».
+
 ## [1.6.3] - 2026-12-06
 
 ### Ajouté

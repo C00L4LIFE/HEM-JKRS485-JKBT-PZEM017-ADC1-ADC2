@@ -233,9 +233,31 @@ sensor:
     entity_id: sensor.sem1_main_1_w
     internal: true
 
+  # PV1 lissé sur la même fenêtre que "Onduleur Puissance" (6 x 5 s) : sans
+  # ça, PV1 brut moins un bilan moyenné sur 30 s donne un faux écart dès que
+  # la production varie (nuages).
+  - platform: template
+    id: pv_power_avg
+    internal: true
+    update_interval: 5s
+    lambda: |-
+      float pv = id(pv_power).state;
+      return isnan(pv) ? 0.0f : pv;
+    filters:
+      - sliding_window_moving_average:
+          window_size: 6
+          send_every: 1
+
   # Sortie AC de l'onduleur : mesure du SEM-Meter si "Maison AC via SEM-Meter"
-  # est actif, sinon estimation (PV1 + ce qu'il tire du bus DC - ce
-  # qu'il y injecte) x rendement. "Onduleur Puissance" est signée (+ tiré).
+  # est actif, sinon :
+  #   - générateur en marche : dernière valeur valide (non calculable) ;
+  #   - "Onduleur AC coupée (Low State)" : 0 (l'écart PV1 - injection n'est
+  #     alors que la perte du MPPT, pas une consommation) ;
+  #   - sinon estimation (PV1 + ce qu'il tire du bus DC - ce qu'il y injecte)
+  #     x rendement. "Onduleur Puissance" est signée (+ tiré). Un résultat
+  #     légèrement négatif (bruit) vaut 0 ; la dernière valeur n'est gardée
+  #     que si l'injection dépasse PV1 de plus de la moitié du seuil
+  #     générateur (apport AC pas encore confirmé par le détecteur).
   - platform: template
     name: "Maison AC Puissance"
     id: house_ac_power
@@ -252,18 +274,30 @@ sensor:
         id(house_ac_last_valid) = sem;
         return sem;
       }
+      // Générateur en marche : il alimente la maison directement, la sortie
+      // AC n'est plus calculable, on garde la dernière valeur valide.
+      if (id(generator_running).state)
+        return id(house_ac_last_valid);
+      // Low State : sortie AC coupée jusqu'à la SoC de reprise
+      if (id(inv_ac_off).state) {
+        id(house_ac_last_valid) = 0;
+        return 0.0f;
+      }
       float inv = id(inv_power).state;
       if (isnan(inv)) return {};
-      float pv = id(pv_power).state;
+      float pv = id(pv_power_avg).state;
       if (isnan(pv)) pv = 0;
       float eff = id(inv_efficiency).state;
       if (isnan(eff)) eff = 90;
       float p = (pv + inv) * eff / 100.0f;
-      // Générateur en marche, ou injection > PV1 (seul un apport AC le
-      // permet, avant même la confirmation du détecteur) : la sortie AC
-      // n'est plus mesurable, on garde la dernière valeur valide.
-      if (id(generator_running).state || p < 0)
-        return id(house_ac_last_valid);
+      if (p < 0) {
+        // Injection > PV1 : seul un apport AC le permet (générateur pas
+        // encore confirmé). Un petit écart n'est que du bruit : 0.
+        float th = id(gen_detect_threshold).state;
+        if (isnan(th)) th = 150;
+        if (-(pv + inv) > th / 2) return id(house_ac_last_valid);
+        p = 0;
+      }
       id(house_ac_last_valid) = p;
       return p;
     filters:
