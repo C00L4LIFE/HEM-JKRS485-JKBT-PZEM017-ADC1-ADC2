@@ -9,6 +9,14 @@ taguée `vX.Y.Z` dans git.
 
 ## [Non publié]
 
+### Corrigé
+- Automatisation HA « Batterie estimation - initialisation minuit » : si Helios
+  est absent à 00:15, le calcul attend son retour au lieu de compter 0 kWh de
+  production prévue.
+- Automatisation HA « Batterie estimation - ajustement horaire PV » : plus de
+  recalage pendant une absence d'Helios, qui était prise pour une fin de
+  production et faisait chuter la jauge.
+
 ## [1.7.0] - 2026-12-21
 
 ### Ajouté

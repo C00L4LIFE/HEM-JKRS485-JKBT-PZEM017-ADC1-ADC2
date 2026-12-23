@@ -5,11 +5,31 @@ description: >-
   conso moyenne maison au prorata des heures restantes. Lancée à 00:15, après la
   bascule de jour d'Helios (~00:07), pour que pv_estimation_helios porte bien sur
   aujourd'hui + demain et que l'ajustement horaire de 23:59:50 ne l'écrase pas.
+  Si Helios est absent ou à 0 à 00:15, rien n'est écrit : le calcul attend son
+  retour, puis se fait avec la batterie, les heures restantes et la prévision
+  moins la production déjà faite à cet instant.
 triggers:
   - trigger: time
     at: "00:15:00"
 conditions: []
 actions:
+  # Attend une prévision Helios valide (PV1 et PV2), stable 30 s le temps que
+  # pv_estimation_helios se recalcule. Abandon après 20 h, sans rien écrire.
+  - repeat:
+      sequence:
+        - wait_template: >-
+            {{ has_value('sensor.energy_helios_forecast_pv1_energy_today_remaining')
+               and has_value('sensor.energy_helios_forecast_pv2_energy_today_remaining')
+               and states('sensor.pv_estimation_helios') | float(0) > 0 }}
+          timeout: "20:00:00"
+          continue_on_timeout: false
+        - delay: "00:00:30"
+      until:
+        - condition: template
+          value_template: >-
+            {{ has_value('sensor.energy_helios_forecast_pv1_energy_today_remaining')
+               and has_value('sensor.energy_helios_forecast_pv2_energy_today_remaining')
+               and states('sensor.pv_estimation_helios') | float(0) > 0 }}
   - action: input_number.set_value
     target:
       entity_id: input_number.batterie_estimation_minuit
@@ -17,7 +37,9 @@ actions:
       value: >-
         {% set rest = states('sensor.energy_hem_jk_jk_energie_restante') | float(0) %}
         {% set nom = states('sensor.energy_hem_jk_jk_energie_nominale') | float(14336) %}
-        {% set pv = states('sensor.pv_estimation_helios') | float(0) * 1000 %}
+        {% set prod = states('sensor.energy_hem_jk_pv1_energie_jour') | float(0)
+                    + states('sensor.energy_hem_jk_pv2_energie_jour') | float(0) %}
+        {% set pv = [0, states('sensor.pv_estimation_helios') | float(0) * 1000 - prod] | max %}
         {% set h_rest = 24 - (now().hour + now().minute / 60) %}
         {% set conso = states('input_number.conso_moyenne_maison') | float(6835) * h_rest / 24 %}
         {{ [0, [rest + pv - conso, nom] | min] | max | round(0) }}
